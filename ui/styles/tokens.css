@@ -1,0 +1,79 @@
+/* 设计 Token：精确对齐 KugouMusic.NET (Vela 液态玻璃) 与 Mineradio-paused (暗场电影舞台) */
+:root {
+  --font-sans: "Segoe UI Variable", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --radius-sm: 8px;
+  --radius-compact: 10px;
+  --radius-card: 16px;
+  --radius-pill: 22px;
+  --ease-glass: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dock-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --dock-ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+  --dur-fast: 160ms;
+  --dur-mid: 280ms;
+  --dur-slow: 420ms;
+  --tone-info: #0562ef;
+  --tone-ok: #16a34a;
+  --tone-err: #dc2626;
+
+  /* Mineradio 暗场舞台点缀色 */
+  --mr-bg: #080c10;
+  --mr-sage: #9cc2c0;
+  --mr-gold: #e6d394;
+  --mr-amber: #d6a91f;
+  --mr-glass: rgba(8, 12, 16, 0.72);
+  --mr-border: rgba(255, 255, 255, 0.14);
+}
+
+/* 浅色通透液态玻璃（对齐 KugouMusic.NET main.png / VelaCompatResources Light） */
+html[data-theme="light"] {
+  --bg-base: #f2f5fb;
+  --text-primary: #0f172a;
+  --text-secondary: #5c6678;
+  --text-muted: #8a94a6;
+  --accent: #0562ef;
+  --accent-soft: rgba(5, 98, 239, 0.11);
+
+  --glass-sidebar: rgba(255, 255, 255, 0.62);
+  --glass-surface: rgba(255, 255, 255, 0.66);
+  --glass-card: rgba(255, 255, 255, 0.76);
+  --glass-popover: rgba(255, 255, 255, 0.92);
+  --glass-pill: rgba(255, 255, 255, 0.64);
+  --glass-bar: rgba(255, 255, 255, 0.72);
+  --glass-hover: rgba(15, 23, 42, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-outline: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 14px 40px rgba(31, 45, 76, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --bar-shadow: 0 18px 48px rgba(24, 39, 75, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  --orb-1: radial-gradient(circle, rgba(164, 198, 255, 0.58), transparent 68%);
+  --orb-2: radial-gradient(circle, rgba(245, 210, 178, 0.48), transparent 66%);
+  --orb-3: radial-gradient(circle, rgba(190, 224, 232, 0.45), transparent 66%);
+}
+
+/* 深色暮光紫液态玻璃（对齐 KugouMusic.NET VelaCompatResources Dark） */
+html[data-theme="dark"] {
+  --bg-base: #151120;
+  --text-primary: #f2f3f7;
+  --text-secondary: rgba(232, 232, 242, 0.72);
+  --text-muted: rgba(232, 232, 242, 0.45);
+  --accent: #9cc2c0;
+  --accent-soft: rgba(232, 220, 255, 0.16);
+
+  --glass-sidebar: rgba(32, 24, 48, 0.52);
+  --glass-surface: rgba(32, 24, 48, 0.48);
+  --glass-card: rgba(45, 35, 66, 0.58);
+  --glass-popover: rgba(28, 22, 42, 0.92);
+  --glass-pill: rgba(32, 24, 48, 0.54);
+  --glass-bar: rgba(26, 22, 34, 0.74);
+  --glass-hover: rgba(232, 220, 255, 0.10);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-outline: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 18px 46px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --bar-shadow: 0 20px 52px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  --orb-1: radial-gradient(circle, rgba(96, 72, 160, 0.45), transparent 68%);
+  --orb-2: radial-gradient(circle, rgba(64, 128, 126, 0.34), transparent 68%);
+  --orb-3: radial-gradient(circle, rgba(168, 130, 82, 0.24), transparent 68%);
+}

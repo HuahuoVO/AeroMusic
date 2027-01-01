@@ -1,0 +1,54 @@
+# Build outputs & portable toolchains
+/target/
+/dist/
+/.toolchain/
+node_modules/
+
+# Secrets, sessions & signing keystores (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.idsig
+session.json
+qr_session.json
+key.properties
+keystore.properties
+local.properties
+.env
+.env.*
+
+# Packaged binaries (distributed via GitHub Releases)
+*.apk
+*.aab
+*.exe
+*.msi
+*.nsis.zip
+
+# Android / Gradle generated artifacts
+src-tauri/gen/schemas/
+src-tauri/gen/android/app/src/main/**/generated/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/.kotlin/
+src-tauri/gen/android/.tauri/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/app/src/main/assets/
+src-tauri/gen/android/buildSrc/.gradle/
+src-tauri/gen/android/buildSrc/.kotlin/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/tauri.settings.gradle
+src-tauri/gen/android/app/tauri.build.gradle.kts
+src-tauri/gen/android/app/tauri.properties
+src-tauri/gen/android/app/proguard-tauri.pro
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
+*.log

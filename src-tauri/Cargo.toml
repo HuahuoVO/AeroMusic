@@ -1,0 +1,21 @@
+[package]
+name = "aero-music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lightweight KuGou Concept player for Windows & Android (Tauri 2 + Rust)"
+
+[lib]
+name = "aero_music_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+kugou-core = { path = "../crates/kugou-core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+chrono.workspace = true

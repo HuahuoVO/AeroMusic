@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>AeroMusic — 轻量化玻璃拟态酷狗播放器</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/glass.css" />
+  <link rel="stylesheet" href="./styles/stage.css" />
+</head>
+<body>
+  <!-- 动态液态氛围背景（随主题与当前封面色调平滑过渡） -->
+  <div class="ambient-bg" id="ambientBg">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- 主应用外壳 -->
+  <div class="app-shell" id="appShell">
+    <!-- 左侧毛玻璃边栏（复刻 KugouMusic.NET） -->
+    <aside class="sidebar glass-panel" id="sidebar">
+      <div class="profile-card" id="profileBtn" role="button" tabindex="0">
+        <div class="avatar" id="userAvatar"><img src="./assets/music-icon.png" alt="AeroMusic" /></div>
+        <div class="profile-meta">
+          <div class="profile-name" id="userName">点击登录</div>
+          <div class="profile-sub" id="userSub">AeroMusic</div>
+        </div>
+        <span class="vip-pill" id="vipBadge" hidden>VIP</span>
+      </div>
+
+      <div class="nav-scroll">
+        <div class="nav-group-label">发现与音乐</div>
+        <nav class="nav-list" id="primaryNav">
+          <button class="nav-item active" data-view="daily"><span class="icon" data-icon="radio"></span><span>每日推荐</span></button>
+          <button class="nav-item" data-view="history"><span class="icon" data-icon="history"></span><span>播放历史</span></button>
+          <button class="nav-item" data-view="discover"><span class="icon" data-icon="compass"></span><span>探索发现</span></button>
+          <button class="nav-item" data-view="search"><span class="icon" data-icon="search"></span><span>搜索曲库</span></button>
+        </nav>
+
+        <div class="nav-section">
+          <button class="nav-section-toggle" id="createdToggle">
+            <span>创建的歌单</span>
+            <span class="chevron" data-icon="chevron"></span>
+          </button>
+          <div class="playlist-nav-list" id="createdPlaylists"></div>
+        </div>
+
+        <div class="nav-section">
+          <button class="nav-section-toggle" id="collectedToggle">
+            <span>收藏的歌单</span>
+            <span class="chevron" data-icon="chevron"></span>
+          </button>
+          <div class="playlist-nav-list" id="collectedPlaylists"></div>
+        </div>
+      </div>
+
+      <button class="create-playlist-btn" id="newPlaylistBtn">
+        <span class="icon" data-icon="plus"></span>
+        <span>新建歌单</span>
+      </button>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <main class="main-area">
+      <!-- 顶部透明工具栏（Windows 支持拖拽） -->
+      <header class="topbar" data-tauri-drag-region>
+        <div class="topbar-left">
+          <button class="mobile-avatar-btn" id="mobileProfileBtn" title="登录 / 账号">
+            <img id="mobileAvatarImg" src="./assets/music-icon.png" alt="账号" />
+          </button>
+          <button class="icon-btn" id="sidebarToggleBtn" title="折叠边栏" data-icon="sidebar"></button>
+          <button class="icon-btn hide-mobile" id="vipClaimBtn" title="概念版每日领 VIP" data-icon="crown"></button>
+        </div>
+
+        <div class="search-capsule glass-pill" id="searchCapsule">
+          <span class="icon-sm" data-icon="search"></span>
+          <input id="searchInput" type="text" placeholder="搜索歌曲、歌手、歌单或专辑..." autocomplete="off" />
+          <kbd class="kbd-hint">⌘K</kbd>
+        </div>
+
+        <div class="topbar-right">
+          <button class="icon-btn" id="themeToggleBtn" title="切换浅色/深色玻璃" data-icon="moon"></button>
+          <button class="icon-btn" id="stageOpenBtn" title="沉浸舞台 (Mineradio)" data-icon="stage"></button>
+          <button class="icon-btn" id="settingsBtn" title="设置" data-icon="settings"></button>
+          <div class="win-controls" id="winControls">
+            <button class="win-btn" id="winMin" title="最小化" data-icon="winMin"></button>
+            <button class="win-btn" id="winMax" title="最大化" data-icon="winMax"></button>
+            <button class="win-btn close" id="winClose" title="关闭" data-icon="winClose"></button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 页面滚动内容区 -->
+      <div class="content-scroll" id="contentScroll">
+        <!-- Hero 横幅（仅每日推荐页展示，复刻 KugouMusic.NET） -->
+        <section class="hero-banner" id="heroBanner">
+          <div class="hero-backdrop"></div>
+          <div class="hero-left">
+            <div class="hero-badge">DAILY RECOMMENDATION</div>
+            <h1 class="hero-title" id="viewTitle">每日推荐</h1>
+            <p class="hero-desc" id="viewSubtitle">今天为你精选的好音乐</p>
+          </div>
+          <div class="hero-fm-card" id="fmCard">
+            <div class="fm-info">
+              <div class="fm-title-row">
+                <span class="fm-title">红心 Radio</span>
+                <button class="fm-mini-btn" id="fmSwitchBtn" title="切到下一首" data-icon="shuffle"></button>
+              </div>
+              <span class="fm-tag">口味</span>
+              <div class="fm-song" id="fmSongTitle">点击播放私人 FM</div>
+              <div class="fm-actions">
+                <button class="fm-circle-btn" id="fmLikeBtn" title="收藏到歌单" data-icon="heart"></button>
+                <button class="fm-circle-btn" id="fmRefreshBtn" title="换一批" data-icon="refresh"></button>
+              </div>
+            </div>
+            <button class="fm-cover-btn" id="fmPlayBtn" title="播放红心 Radio">
+              <img id="fmCoverImg" src="./assets/music-icon.png" alt="" />
+              <span class="fm-play-overlay" data-icon="play"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 非每日推荐页的简洁页头 -->
+        <section class="page-header" id="pageHeader" hidden>
+          <div>
+            <h1 class="page-title" id="pageTitle">探索发现</h1>
+            <p class="page-desc" id="pageDesc"></p>
+          </div>
+          <div class="page-actions" id="pageActions"></div>
+        </section>
+
+        <!-- 探索发现专属分区（推荐歌单 / 排行榜 / 新歌速递 / 私人FM） -->
+        <section class="discover-panel glass-surface" id="discoverPanel" hidden>
+          <div class="discover-tabs-row">
+            <div class="folia-seg" id="discoverSeg">
+              <button type="button" class="folia-seg-cell active" data-dtab="playlists">推荐歌单</button>
+              <button type="button" class="folia-seg-cell" data-dtab="ranks">排行榜</button>
+              <button type="button" class="folia-seg-cell" data-dtab="newsongs">新歌速递</button>
+              <button type="button" class="folia-seg-cell" data-dtab="fm">私人 FM</button>
+            </div>
+            <div class="newsong-subtabs" id="newsongSubtabs" hidden>
+              <button type="button" class="chip-btn active" data-nstab="all">全部</button>
+              <button type="button" class="chip-btn" data-nstab="chinese">华语</button>
+              <button type="button" class="chip-btn" data-nstab="eu">欧美</button>
+              <button type="button" class="chip-btn" data-nstab="korea">韩国</button>
+              <button type="button" class="chip-btn" data-nstab="japan">日本</button>
+            </div>
+          </div>
+          <div class="library-grid" id="discoverGrid"></div>
+        </section>
+
+        <!-- 搜索页热搜胶囊 -->
+        <section class="hot-search-panel glass-surface" id="hotSearchPanel" hidden>
+          <div class="hot-search-title"><span class="icon-sm" data-icon="fire"></span><span>热门搜索</span></div>
+          <div class="hot-chips" id="hotSearchChips"></div>
+        </section>
+
+        <!-- 移动端/歌单页专属歌单网格容器 -->
+        <section class="library-panel glass-surface" id="libraryPanel" hidden>
+          <div class="library-login-card" id="libraryLoginCard">
+            <img class="lib-brand-icon" src="./assets/music-icon.png" alt="AeroMusic" />
+            <div class="lib-login-meta">
+              <div class="lib-login-title">登录酷狗概念版</div>
+              <div class="lib-login-sub">扫码登录后同步你的歌单并畅享高音质</div>
+            </div>
+            <button class="primary-btn lib-login-btn" id="libraryLoginBtn">立即登录</button>
+          </div>
+          <div class="library-grid" id="libraryGrid"></div>
+        </section>
+
+        <!-- 歌曲列表卡片（毛玻璃容器） -->
+        <section class="track-card glass-surface" id="trackSection">
+          <div class="track-header-row">
+            <span></span>
+            <span>歌曲</span>
+            <span class="col-album">专辑</span>
+            <span class="col-dur">时长</span>
+            <span class="col-ops">操作</span>
+          </div>
+          <div class="track-list" id="trackList"></div>
+          <div class="empty-state" id="emptyState" hidden>暂无歌曲，试试搜索或切换歌单</div>
+        </section>
+
+        <!-- 无限下滑加载状态条 -->
+        <div class="load-more-bar" id="loadMoreBar" hidden>下滑加载更多</div>
+      </div>
+    </main>
+
+    <!-- 底部悬浮液态玻璃胶囊播放栏（复刻 KugouMusic.NET FloatingPlayerBar） -->
+    <footer class="player-bar glass-bar" id="playerBar">
+      <div class="pb-left" id="openStageFromBar" role="button" tabindex="0">
+        <div class="pb-cover" id="pbCover">
+          <img id="pbCoverImg" src="./assets/music-icon.png" alt="" />
+        </div>
+        <div class="pb-meta">
+          <div class="pb-title" id="pbTitle">未在播放</div>
+          <div class="pb-artist" id="pbArtist">选择一首歌开始聆听</div>
+        </div>
+      </div>
+
+      <div class="pb-center">
+        <div class="pb-controls">
+          <button class="pb-btn" id="pbLikeBtn" title="添加到歌单" data-icon="heart"></button>
+          <button class="pb-btn" id="pbPrevBtn" title="上一首" data-icon="prev"></button>
+          <button class="pb-play-btn" id="pbPlayBtn" title="播放/暂停" data-icon="play"></button>
+          <button class="pb-btn" id="pbNextBtn" title="下一首" data-icon="next"></button>
+          <button class="pb-btn" id="pbModeBtn" title="循环模式" data-icon="repeat"></button>
+        </div>
+        <div class="pb-progress-row">
+          <span class="pb-time" id="pbCurTime">00:00</span>
+          <div class="wave-slider" id="pbSlider" role="slider" tabindex="0" aria-label="播放进度">
+            <div class="wave-layer wave-layer-bg" id="pbWaveBg"></div>
+            <div class="wave-layer wave-layer-fill" id="pbWaveFill"></div>
+            <div class="wave-climax-band" id="pbClimaxBand" hidden></div>
+            <div class="wave-playhead" id="pbSliderThumb"></div>
+            <div class="wave-tooltip" id="pbSeekTip">00:00</div>
+          </div>
+          <span class="pb-time" id="pbDurTime">00:00</span>
+        </div>
+      </div>
+
+      <div class="pb-right">
+        <div class="vol-control hide-mobile" id="volControl">
+          <button class="pb-btn" id="pbMuteBtn" title="静音" data-icon="volume"></button>
+          <div class="vol-wave-slider" id="pbVolSlider" role="slider" tabindex="0" aria-label="音量">
+            <div class="vol-bars vol-bars-bg" id="pbVolBg"></div>
+            <div class="vol-bars vol-bars-fill" id="pbVolFill"></div>
+            <div class="vol-thumb" id="pbVolThumb"></div>
+            <div class="vol-tip" id="pbVolTip">85%</div>
+          </div>
+        </div>
+        <div class="quality-wrap" id="qualityWrap">
+          <button class="quality-pill" id="qualityTrigger" type="button" title="切换音质">
+            <span id="qualityLabel">Hi-Res</span>
+            <span class="q-caret" data-icon="chevron"></span>
+          </button>
+          <div class="quality-popover" id="qualityPopover" aria-hidden="true">
+            <button class="q-opt" data-q="viper_clear"><span>蝰蛇超清</span><small>FLAC</small></button>
+            <button class="q-opt" data-q="viper_atmos"><span>蝰蛇全景声</span><small>FLAC</small></button>
+            <button class="q-opt active" data-q="high"><span>Hi-Res 无损</span><small>24bit</small></button>
+            <button class="q-opt" data-q="flac"><span>FLAC 无损</span><small>16bit</small></button>
+            <button class="q-opt" data-q="320"><span>高品 320k</span><small>MP3</small></button>
+            <button class="q-opt" data-q="128"><span>标准 128k</span><small>MP3</small></button>
+          </div>
+        </div>
+        <button class="pb-btn hide-mobile" id="pbQueueBtn" title="播放队列" data-icon="queue"></button>
+        <button class="pb-btn hide-mobile" id="pbLyricBtn" title="沉浸歌词舞台" data-icon="lyric"></button>
+        <button class="pb-btn pb-more-fab" id="pbMoreBtn" title="当前歌曲更多操作" data-icon="moreH"></button>
+      </div>
+      <div class="pb-mini-progress" aria-hidden="true"><div class="pb-mini-progress-fill" id="pbMiniFill"></div></div>
+    </footer>
+
+    <!-- Android 移动端悬浮液态玻璃「伸缩标签」导航栏 -->
+    <nav class="mobile-nav glass-bar" id="mobileNav" aria-label="主导航">
+      <button class="mnav-item active" data-view="daily" aria-label="推荐">
+        <span class="mnav-icon" data-icon="radio"></span>
+        <span class="mnav-label">推荐</span>
+      </button>
+      <button class="mnav-item" data-view="discover" aria-label="发现">
+        <span class="mnav-icon" data-icon="compass"></span>
+        <span class="mnav-label">发现</span>
+      </button>
+      <button class="mnav-item" data-view="search" aria-label="搜索">
+        <span class="mnav-icon" data-icon="search"></span>
+        <span class="mnav-label">搜索</span>
+      </button>
+      <button class="mnav-item" data-view="library" aria-label="歌单">
+        <span class="mnav-icon" data-icon="music"></span>
+        <span class="mnav-label">歌单</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Mineradio 风格暗场电影级沉浸歌词舞台 -->
+  <section class="cinema-stage" id="cinemaStage" aria-hidden="true">
+    <canvas id="particleCanvas"></canvas>
+    <div class="stage-bg-glow" id="stageBgGlow"></div>
+
+    <div class="stage-topbar">
+      <button class="stage-dock-btn" id="stageCloseBtn" title="返回主界面" data-icon="chevronDown"></button>
+      <div class="stage-brand">
+        <img class="stage-brand-icon" src="./assets/music-icon.png" alt="" />
+        <span class="b-light">Aero</span><span class="b-sage">ra</span><span class="b-gold">dio</span>
+      </div>
+      <div class="stage-top-actions">
+        <button class="stage-dock-btn" id="stageCommentBtn" title="歌曲热评" data-icon="comment"></button>
+        <button class="stage-dock-btn" id="stageShelfToggleBtn" title="3D 歌单架" data-icon="shelf"></button>
+        <button class="stage-dock-btn" id="stageMoreBtn" title="当前歌曲更多操作" data-icon="moreH"></button>
+      </div>
+    </div>
+
+    <div class="stage-body">
+      <div class="stage-left">
+        <div class="stage-cover-wrap">
+          <img id="stageCoverImg" src="./assets/music-icon.png" alt="" />
+        </div>
+        <h2 class="stage-title" id="stageTitle">未在播放</h2>
+        <p class="stage-artist" id="stageArtist">—</p>
+        <div class="stage-quality-tag" id="stageQualityTag">Hi-Res</div>
+      </div>
+
+      <div class="stage-lyrics-wrap" id="stageLyricsWrap">
+        <div class="stage-lyrics" id="stageLyrics"></div>
+      </div>
+    </div>
+
+    <!-- 右键 / 按钮唤起的 3D 歌单架（复刻 Mineradio） -->
+    <div class="shelf-overlay" id="shelfOverlay" hidden>
+      <div class="shelf-header">
+        <span>3D 歌单架</span>
+        <button class="stage-dock-btn" id="shelfCloseBtn" data-icon="winClose"></button>
+      </div>
+      <div class="shelf-track" id="shelfTrack"></div>
+    </div>
+
+    <!-- 独立固定在歌词页面最底部的音浪进度条与控制浮坞（不嵌套在内容容器中） -->
+    <div class="stage-footer">
+      <div class="stage-progress-row">
+        <span class="pb-time" id="stCurTime">00:00</span>
+        <div class="wave-slider stage-wave" id="stSlider" role="slider" tabindex="0" aria-label="播放进度">
+          <div class="wave-layer wave-layer-bg" id="stWaveBg"></div>
+          <div class="wave-layer wave-layer-fill" id="stWaveFill"></div>
+          <div class="wave-climax-band" id="stClimaxBand" hidden></div>
+          <div class="wave-playhead" id="stSliderThumb"></div>
+          <div class="wave-tooltip" id="stSeekTip">00:00</div>
+        </div>
+        <span class="pb-time" id="stDurTime">00:00</span>
+      </div>
+      <div class="stage-dock">
+        <button class="pb-btn light" id="stLikeBtn" title="收藏到歌单" data-icon="heart"></button>
+        <button class="pb-btn light" id="stPrevBtn" title="上一首" data-icon="prev"></button>
+        <button class="stage-play-btn" id="stPlayBtn" title="播放/暂停" data-icon="play"></button>
+        <button class="pb-btn light" id="stNextBtn" title="下一首" data-icon="next"></button>
+        <button class="pb-btn light" id="stModeBtn" title="循环模式" data-icon="repeat"></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 弹窗：当前歌曲悬浮操作面板（手机端 ... 与歌词页快捷唤起） -->
+  <div class="modal-backdrop" id="nowPlayingModal" aria-hidden="true">
+    <div class="modal-glass np-sheet">
+      <div class="sheet-handle"></div>
+      <div class="np-song-head">
+        <div class="np-cover"><img id="npCoverImg" src="./assets/music-icon.png" alt="" referrerpolicy="no-referrer" /></div>
+        <div class="np-meta">
+          <div class="np-title" id="npSongTitle">未在播放</div>
+          <div class="np-sub" id="npSongSub">选择一首歌开始聆听</div>
+        </div>
+        <button class="np-heart-btn" id="npQuickLikeBtn" title="一键加入我喜欢" data-icon="heart"></button>
+      </div>
+      <div class="np-action-grid">
+        <button type="button" class="np-tile" id="npAddPlBtn">
+          <span class="np-tile-icon" data-icon="plus"></span>
+          <span class="np-tile-label">收藏歌单</span>
+        </button>
+        <button type="button" class="np-tile" id="npClimaxBtn">
+          <span class="np-tile-icon" data-icon="spark"></span>
+          <span class="np-tile-label" id="npClimaxLabel">跳到高潮</span>
+        </button>
+        <button type="button" class="np-tile" id="npRelatedBtn">
+          <span class="np-tile-icon" data-icon="versions"></span>
+          <span class="np-tile-label">相关版本</span>
+        </button>
+        <button type="button" class="np-tile" id="npAlbumBtn">
+          <span class="np-tile-icon" data-icon="disc"></span>
+          <span class="np-tile-label">查看专辑</span>
+        </button>
+        <button type="button" class="np-tile" id="npCommentBtn">
+          <span class="np-tile-icon" data-icon="comment"></span>
+          <span class="np-tile-label">歌曲热评</span>
+        </button>
+        <button type="button" class="np-tile" id="npSingerBtn">
+          <span class="np-tile-icon" data-icon="user"></span>
+          <span class="np-tile-label">搜该歌手</span>
+        </button>
+        <button type="button" class="np-tile" id="npQueueBtn">
+          <span class="np-tile-icon" data-icon="queue"></span>
+          <span class="np-tile-label">播放队列</span>
+        </button>
+        <button type="button" class="np-tile" id="npModeBtn">
+          <span class="np-tile-icon" id="npModeIcon" data-icon="repeat"></span>
+          <span class="np-tile-label" id="npModeLabel">列表循环</span>
+        </button>
+      </div>
+      <div class="setting-row">
+        <span>播放倍速</span>
+        <div class="folia-seg" id="speedSeg">
+          <button type="button" class="folia-seg-cell" data-rate="0.75">0.75x</button>
+          <button type="button" class="folia-seg-cell active" data-rate="1">1.0x</button>
+          <button type="button" class="folia-seg-cell" data-rate="1.25">1.25x</button>
+          <button type="button" class="folia-seg-cell" data-rate="1.5">1.5x</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>定时关闭 <small class="muted" id="sleepRemainText"></small></span>
+        <div class="folia-seg" id="sleepSeg">
+          <button type="button" class="folia-seg-cell active" data-sleep="0">关</button>
+          <button type="button" class="folia-seg-cell" data-sleep="15">15分</button>
+          <button type="button" class="folia-seg-cell" data-sleep="30">30分</button>
+          <button type="button" class="folia-seg-cell" data-sleep="60">60分</button>
+          <button type="button" class="folia-seg-cell" data-sleep="-1">本首</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="npShareBtn">复制歌名分享</button>
+        <button class="primary-btn" data-close="nowPlayingModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：个人中心（已登录点击头像时打开） -->
+  <div class="modal-backdrop" id="profileModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>个人中心</h3>
+        <button class="icon-btn" data-close="profileModal" data-icon="winClose"></button>
+      </div>
+      <div class="profile-hero">
+        <div class="profile-hero-avatar">
+          <img id="pfAvatarImg" src="./assets/music-icon.png" alt="头像" referrerpolicy="no-referrer" />
+        </div>
+        <div class="profile-hero-meta">
+          <div class="profile-hero-name" id="pfName">酷狗用户</div>
+          <div class="profile-hero-uid" id="pfUid">UID: —</div>
+          <div class="profile-pills">
+            <span class="pf-pill" id="pfVipText">普通用户</span>
+            <span class="pf-pill muted-pill" id="pfRetentionText">本地保持 30 天</span>
+          </div>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>概念版每日 VIP</span>
+        <button class="secondary-btn" id="pfVipClaimBtn">立即领取</button>
+      </div>
+      <div class="setting-row">
+        <span>同步资料与歌单</span>
+        <button class="secondary-btn" id="pfSyncBtn">立即刷新</button>
+      </div>
+      <div class="setting-row">
+        <span>跨端同步口令（电脑→手机）</span>
+        <button class="secondary-btn" id="pfExportSyncBtn">复制口令</button>
+      </div>
+      <div id="pfSyncCodeBox" class="sync-code-preview" hidden>
+        <textarea class="glass-textarea" id="pfSyncCodeOut" rows="2" readonly></textarea>
+        <p class="modal-tip">将以上口令发送到手机，在手机登录页切到「口令同步」粘贴即可一键登录同一主号（请勿泄露给他人）</p>
+      </div>
+      <div class="setting-row">
+        <span>授权其他设备扫码</span>
+        <button class="secondary-btn" id="pfAuthQrToggleBtn">输入授权码</button>
+      </div>
+      <div id="pfAuthQrBox" class="inline-auth-box" hidden>
+        <input class="glass-input" id="pfAuthQrInput" type="text" placeholder="粘贴另一台设备的二维码 Key 或链接" />
+        <button class="primary-btn" id="pfAuthQrSubmitBtn">确认授权登录</button>
+      </div>
+      <div class="setting-row">
+        <span>应用缓存</span>
+        <div class="cache-inline">
+          <span class="muted" id="pfCacheSize">计算中...</span>
+          <button class="secondary-btn" id="pfClearCacheBtn">清理</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>账号与接口诊断</span>
+        <button class="secondary-btn" id="pfDiagBtn">复制诊断</button>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="pfSwitchAccountBtn">切换账号</button>
+        <button class="secondary-btn danger" id="pfLogoutBtn">退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：扫码/手机号登录 -->
+  <div class="modal-backdrop" id="loginModal" aria-hidden="true">
+    <div class="modal-glass">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>登录酷狗概念版</h3>
+        <button class="icon-btn" data-close="loginModal" data-icon="winClose"></button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-ltab="qr">扫码登录</button>
+        <button class="tab" data-ltab="sms">手机号</button>
+        <button class="tab" data-ltab="sync">口令同步</button>
+      </div>
+      <div id="loginTabQr" class="login-tab-pane">
+        <div class="qr-box">
+          <div id="qrCanvasHost" class="qr-placeholder">正在生成二维码...</div>
+        </div>
+        <p class="modal-tip" id="qrStatusText">使用手机酷狗音乐 / 酷狗概念版 App 扫码登录</p>
+        <div class="qr-key-bar" id="qrKeyBar" hidden>
+          <span class="qr-key-text" id="qrKeyText"></span>
+          <button class="secondary-btn" type="button" id="qrCopyKeyBtn">复制授权码</button>
+        </div>
+        <button class="primary-btn" id="qrRefreshBtn">生成 / 刷新二维码</button>
+      </div>
+      <div id="loginTabSms" class="login-tab-pane" hidden>
+        <input class="glass-input" id="smsMobile" type="tel" placeholder="请输入手机号" />
+        <div class="sms-row">
+          <input class="glass-input" id="smsCode" type="text" placeholder="短信验证码" />
+          <button class="secondary-btn" id="smsSendBtn">发送验证码</button>
+        </div>
+        <div id="smsAccountPicker" class="sms-account-picker" hidden></div>
+        <p class="modal-tip">提示：微信登录的酷狗账号若未绑定手机，短信会登录独立手机号账号；如需与电脑端同一主号，请切换到「口令同步」。</p>
+        <button class="primary-btn" id="smsLoginBtn">登录</button>
+      </div>
+      <div id="loginTabSync" class="login-tab-pane" hidden>
+        <textarea class="glass-textarea" id="syncCodeInput" rows="3" placeholder="粘贴电脑端「个人中心 → 复制口令」生成的 AERO1:... 同步口令"></textarea>
+        <p class="modal-tip">适合微信扫码登录的酷狗主号：从已登录的电脑端 AeroMusic 复制同步口令粘贴至此，即可在手机一键登录同一账号并保持 30 天免登。</p>
+        <button class="primary-btn" id="syncLoginBtn">同步登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：风控安全验证（20028 / ssa-code，兼容 Android WebView） -->
+  <div class="modal-backdrop" id="riskModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>安全验证</h3>
+        <button class="icon-btn" data-close="riskModal" data-icon="winClose"></button>
+      </div>
+      <p class="modal-tip" id="riskTip">当前请求触发了酷狗风控验证（20028），请完成安全验证或前往手机概念版 App 操作。</p>
+      <div id="riskCaptchaHost" class="risk-host"></div>
+      <div class="modal-actions">
+        <button class="secondary-btn" data-close="riskModal">取消</button>
+        <button class="primary-btn" id="riskRetryBtn">已完成，重试</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：新建歌单 -->
+  <div class="modal-backdrop" id="newPlaylistModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>新建歌单</h3>
+        <button class="icon-btn" data-close="newPlaylistModal" data-icon="winClose"></button>
+      </div>
+      <input class="glass-input" id="newPlaylistName" type="text" placeholder="输入歌单名称" />
+      <label class="switch-row">
+        <span>设为隐私歌单</span>
+        <input class="folia-switch-input" type="checkbox" id="newPlaylistPrivate" />
+        <span class="folia-switch-track"></span>
+      </label>
+      <div class="modal-actions">
+        <button class="secondary-btn" data-close="newPlaylistModal">取消</button>
+        <button class="primary-btn" id="confirmCreatePlaylist">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：添加歌曲到歌单 -->
+  <div class="modal-backdrop" id="addToPlaylistModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>收藏到歌单</h3>
+        <button class="icon-btn" data-close="addToPlaylistModal" data-icon="winClose"></button>
+      </div>
+      <div class="pick-song-name" id="pickSongName"></div>
+      <div class="pick-playlist-list" id="pickPlaylistList"></div>
+    </div>
+  </div>
+
+  <!-- 弹窗：设置 -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>设置</h3>
+        <button class="icon-btn" data-close="settingsModal" data-icon="winClose"></button>
+      </div>
+      <label class="switch-row">
+        <span>启动时自动领取概念版每日 VIP</span>
+        <input class="folia-switch-input" type="checkbox" id="autoClaimVipChk" checked />
+        <span class="folia-switch-track"></span>
+      </label>
+      <div class="setting-row">
+        <span>外观主题</span>
+        <div class="folia-seg" id="themeSeg">
+          <button type="button" class="folia-seg-cell" data-theme-pick="light">浅色玻璃</button>
+          <button type="button" class="folia-seg-cell" data-theme-pick="dark">暮光暗色</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>概念版每日 VIP</span>
+        <button class="secondary-btn" id="settingsVipBtn">立即领取</button>
+      </div>
+      <div class="setting-row">
+        <span>缓存上限（自动清理）</span>
+        <div class="folia-seg" id="cacheLimitSeg">
+          <button type="button" class="folia-seg-cell" data-cache-mb="50">50M</button>
+          <button type="button" class="folia-seg-cell active" data-cache-mb="100">100M</button>
+          <button type="button" class="folia-seg-cell" data-cache-mb="200">200M</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>当前缓存占用</span>
+        <div class="cache-inline">
+          <span class="muted" id="settingsCacheSize">计算中...</span>
+          <button class="secondary-btn" id="settingsClearCacheBtn">清理缓存</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>协议核心</span>
+        <span class="muted">kugou-core (Rust · appid 3116)</span>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary-btn danger" id="logoutBtn">退出登录</button>
+        <button class="primary-btn" data-close="settingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 侧滑播放队列抽屉 -->
+  <aside class="queue-drawer glass-panel" id="queueDrawer" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="modal-head">
+      <h3>播放队列</h3>
+      <button class="icon-btn" id="queueCloseBtn" data-icon="winClose"></button>
+    </div>
+    <div class="queue-list" id="queueList"></div>
+  </aside>
+
+  <!-- 统一玻璃拟态确认气泡框（替代一切原生 confirm/alert） -->
+  <div class="modal-backdrop" id="confirmModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="confirm-head">
+        <div class="status-toast-icon-tile" id="confirmTile"><span class="icon-sm" data-icon="crown"></span></div>
+        <div>
+          <h3 id="confirmTitle">确认操作</h3>
+          <p class="confirm-msg" id="confirmMsg"></p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="confirmCancelBtn">取消</button>
+        <button class="primary-btn" id="confirmOkBtn">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：歌曲评论 -->
+  <div class="modal-backdrop" id="commentsModal" aria-hidden="true">
+    <div class="modal-glass comments-modal">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="commentsTitle">歌曲热评</h3>
+        <button class="icon-btn" data-close="commentsModal" data-icon="winClose"></button>
+      </div>
+      <div class="comments-list" id="commentsList"></div>
+    </div>
+  </div>
+
+  <!-- 歌曲气泡操作菜单 -->
+  <div class="context-popover" id="songMenuPopover" aria-hidden="true">
+    <button class="ctx-item" id="ctxPlayBtn"><span data-icon="play"></span><span>立即播放</span></button>
+    <button class="ctx-item" id="ctxNextBtn"><span data-icon="next"></span><span>下一首播放</span></button>
+    <button class="ctx-item" id="ctxAddPlBtn"><span data-icon="plus"></span><span>收藏到歌单</span></button>
+    <button class="ctx-item" id="ctxCommentBtn"><span data-icon="comment"></span><span>查看热评</span></button>
+    <button class="ctx-item danger" id="ctxRemoveBtn" hidden><span data-icon="winClose"></span><span>从歌单移除</span></button>
+  </div>
+
+  <!-- Folia 风格状态气泡堆栈（带图标磁贴 + 圆角倒计时排空环） -->
+  <div class="status-toast-stack" id="toastContainer"></div>
+
+  <audio id="audioEl" preload="metadata"></audio>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
