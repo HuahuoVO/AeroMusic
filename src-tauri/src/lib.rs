@@ -50,6 +50,18 @@ fn err_str(e: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
+fn is_window_maximized(#[allow(unused_variables)] window: tauri::Window) -> bool {
+    #[cfg(desktop)]
+    {
+        window.is_maximized().unwrap_or(false)
+    }
+    #[cfg(not(desktop))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
 async fn get_session(state: State<'_, AppState>) -> Result<Value, String> {
     let client = state.client.lock().await;
     let settings = state.settings.lock().await;
@@ -663,6 +675,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            is_window_maximized,
             get_session,
             restore_auth,
             ensure_device,

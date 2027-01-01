@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="./styles/stage.css" />
 </head>
 <body>
+  <div class="win-shadow-shell" id="winShadowShell">
+    <div class="win-viewport" id="winViewport">
   <!-- 动态液态氛围背景（随主题与当前封面色调平滑过渡） -->
   <div class="ambient-bg" id="ambientBg">
     <div class="ambient-orb orb-1"></div>
@@ -668,6 +670,8 @@
 
   <!-- Folia 风格状态气泡堆栈（带图标磁贴 + 圆角倒计时排空环） -->
   <div class="status-toast-stack" id="toastContainer"></div>
+    </div>
+  </div>
 
   <audio id="audioEl" preload="metadata"></audio>
   <script type="module" src="./src/main.js"></script>

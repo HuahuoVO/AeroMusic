@@ -270,8 +270,10 @@ function openSongMenu(song, idx, anchorEvent) {
   const pop = $('songMenuPopover');
   const remBtn = $('ctxRemoveBtn');
   remBtn.hidden = !(state.view === 'playlist' && state.currentPlaylist?.is_mine && song.fileid);
-  const x = Math.min(window.innerWidth - 184, Math.max(12, anchorEvent.clientX - 150));
-  const y = Math.min(window.innerHeight - 170, Math.max(12, anchorEvent.clientY + 6));
+  const vp = $('winViewport');
+  const vr = vp ? vp.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  const x = Math.min(vr.width - 184, Math.max(12, anchorEvent.clientX - vr.left - 150));
+  const y = Math.min(vr.height - 170, Math.max(12, anchorEvent.clientY - vr.top + 6));
   pop.style.left = `${x}px`;
   pop.style.top = `${y}px`;
   pop.classList.add('is-open');
@@ -2892,8 +2894,24 @@ function bindEvents() {
 
   if (isTauri()) {
     const win = window.__TAURI_INTERNALS__.invoke;
+    const isDesktopWin = !window.AeroAndroid && !/Android/i.test(navigator.userAgent);
+    const syncWinMaxState = () => {
+      if (!isDesktopWin) return;
+      win('is_window_maximized')
+        .then((m) => document.documentElement.classList.toggle('is-maximized', Boolean(m)))
+        .catch(() => {});
+    };
+    if (isDesktopWin) {
+      document.documentElement.classList.add('is-win-desktop');
+      syncWinMaxState();
+      window.addEventListener('resize', () => syncWinMaxState(), { passive: true });
+    }
     $('winMin').onclick = () => win('plugin:window|minimize').catch(() => {});
-    $('winMax').onclick = () => win('plugin:window|toggle_maximize').catch(() => {});
+    $('winMax').onclick = () => {
+      win('plugin:window|toggle_maximize')
+        .then(() => setTimeout(syncWinMaxState, 80))
+        .catch(() => {});
+    };
     $('winClose').onclick = () => win('plugin:window|close').catch(() => {});
   } else {
     $('winControls').style.display = 'none';
@@ -2974,7 +2992,6 @@ async function boot() {
   updateFmCard();
   requestAnimationFrame(() => {
     updateNavPill();
-    try { window.AeroAndroid?.notifyAppReady?.(); } catch {}
   });
 
   // 2) 与 Rust 宿主对齐 session（若磁盘 session 丢失但 WebView 缓存仍在，自动回填并落盘）
