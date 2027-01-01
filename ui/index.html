@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/glass.css" />
   <link rel="stylesheet" href="./styles/stage.css" />
+  <script>
+    if (window.__TAURI_INTERNALS__ && !window.AeroAndroid && !/Android/i.test(navigator.userAgent)) {
+      document.documentElement.classList.add('is-win-desktop');
+    }
+  </script>
 </head>
 <body>
   <div class="win-shadow-shell" id="winShadowShell">
