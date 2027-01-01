@@ -1099,6 +1099,26 @@ function stepSong(delta) {
   playFromList(state.queue, next);
 }
 
+function triggerCoverSwap(el) {
+  if (!el) return;
+  el.classList.remove('cover-swap');
+  void el.offsetWidth;
+  el.classList.add('cover-swap');
+}
+
+function updateNavPill() {
+  const pill = $('navPillIndicator');
+  const active = document.querySelector('#primaryNav .nav-item.active');
+  if (!pill) return;
+  if (!active || window.innerWidth <= 820) {
+    pill.style.opacity = '0';
+    return;
+  }
+  pill.style.height = `${active.offsetHeight}px`;
+  pill.style.transform = `translate3d(0, ${active.offsetTop}px, 0)`;
+  pill.style.opacity = '1';
+}
+
 async function playSong(song) {
   if (!song) return;
   const reqId = ++state.playReqId;
@@ -1122,6 +1142,8 @@ async function playSong(song) {
     pbImg.src = DEFAULT_ICON; pbImg.classList.add('is-default');
     stImg.src = DEFAULT_ICON; stImg.classList.add('is-default');
   }
+  triggerCoverSwap(pbImg);
+  triggerCoverSwap(stImg);
   updateMediaSession(song);
   syncAndroidNotification();
   renderSongs(state.songs, false);
@@ -1711,6 +1733,7 @@ async function switchView(view) {
     document.activeElement.blur();
   }
   renderPlaylists();
+  updateNavPill();
   triggerViewEnter();
 
   try {
@@ -1793,8 +1816,10 @@ async function openPlaylist(pl) {
       : (isAuthed(state.auth) && pl.global_collection_id ? `<button class="secondary-btn" id="collectPlBtn">收藏歌单</button>` : '')}
   `;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
+  updateNavPill();
   setupPager('playlist', false);
   renderPlaylists();
+  updateNavPill();
   triggerViewEnter();
   try {
     const tracks = await api.playlistTracks(pl.global_collection_id || '', {
@@ -2049,6 +2074,53 @@ function bindTouchGestures() {
       openStage();
     }
   }, { passive: true });
+
+  // 3) Android 底部弹出面板 & 队列抽屉：原生跟手下滑关闭
+  const bindSheetDismiss = (sheetEl, closeFn) => {
+    if (!sheetEl) return;
+    let startY = 0, curDy = 0, dragging = false;
+    sheetEl.addEventListener('touchstart', (e) => {
+      if (window.innerWidth > 820) return;
+      if (e.target.closest('input, textarea, select')) return;
+      const onHandle = Boolean(e.target.closest('.sheet-handle, .modal-head, .np-song-head'));
+      if (!onHandle && sheetEl.scrollTop > 2) return;
+      startY = e.touches[0].clientY;
+      curDy = 0;
+      dragging = true;
+    }, { passive: true });
+    sheetEl.addEventListener('touchmove', (e) => {
+      if (!dragging) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0) {
+        if (curDy > 0) {
+          curDy = 0;
+          sheetEl.style.transform = '';
+        }
+        return;
+      }
+      if (curDy === 0 && dy < 8) return;
+      curDy = dy;
+      sheetEl.classList.add('is-sheet-dragging');
+      sheetEl.style.transform = `translate3d(0, ${dy}px, 0)`;
+    }, { passive: true });
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      sheetEl.classList.remove('is-sheet-dragging');
+      const shouldClose = curDy > 74;
+      curDy = 0;
+      sheetEl.style.transform = '';
+      if (shouldClose) closeFn();
+    };
+    sheetEl.addEventListener('touchend', finish, { passive: true });
+    sheetEl.addEventListener('touchcancel', finish, { passive: true });
+  };
+  document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+    const sheet = bd.querySelector('.modal-glass');
+    bindSheetDismiss(sheet, () => closeModal(bd.id));
+  });
+  bindSheetDismiss($('queueDrawer'), () => toggleQueue(false));
+  window.addEventListener('resize', () => updateNavPill(), { passive: true });
 }
 
 async function refreshPlaylistsQuietly(showFeedback = false) {
@@ -2900,6 +2972,10 @@ async function boot() {
     setupPager('daily', true);
   }
   updateFmCard();
+  requestAnimationFrame(() => {
+    updateNavPill();
+    try { window.AeroAndroid?.notifyAppReady?.(); } catch {}
+  });
 
   // 2) 与 Rust 宿主对齐 session（若磁盘 session 丢失但 WebView 缓存仍在，自动回填并落盘）
   try {
