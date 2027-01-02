@@ -199,6 +199,10 @@ impl KugouClient {
                         .and_then(|x| x.as_str())
                         .unwrap_or("")
                         .to_string(),
+                    tags: String::new(),
+                    total_ver: 0,
+                    list_ver: 0,
+                    sort: 0,
                 })
             })
             .collect())
@@ -400,6 +404,7 @@ impl KugouClient {
                 let like_count = val_to_u64(c.pointer("/like/count").or_else(|| c.pointer("/like/likenum")));
                 Some(CommentItem {
                     id,
+                    user_id: val_to_u64(c.get("user_id")),
                     user_name: c
                         .get("user_name")
                         .and_then(|x| x.as_str())
@@ -415,6 +420,13 @@ impl KugouClient {
                         .unwrap_or("")
                         .to_string(),
                     like_count,
+                    reply_num: val_to_u64(c.get("reply_num")),
+                    special_id: c
+                        .get("special_child_id")
+                        .map(|x| x.to_string().trim_matches('"').to_string())
+                        .unwrap_or_default(),
+                    puser: String::new(),
+                    pcontent: String::new(),
                 })
             })
             .collect())
@@ -553,10 +565,15 @@ impl KugouClient {
                         .unwrap_or(""),
                 );
                 let duration_ms = val_to_u64(item.pointer("/audio_info/timelength"));
+                let singer_id = val_to_u64(
+                    item.pointer("/authors/0/base/author_id")
+                        .or_else(|| item.pointer("/base/author_id")),
+                );
                 Some(SongItem {
                     hash,
                     name,
                     singer,
+                    singer_id,
                     album_name: item
                         .pointer("/base/album_name")
                         .and_then(|x| x.as_str())

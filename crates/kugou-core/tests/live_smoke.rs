@@ -1,7 +1,8 @@
 use kugou_core::config::{LITE_T1_IV, LITE_T1_KEY};
 use kugou_core::crypto::{
-    aes256_cbc_encrypt_hex, login_aes_decrypt, login_aes_encrypt, playlist_aes_decrypt,
-    playlist_aes_encrypt, rsa_encrypt_pkcs1_hex, rsa_raw_zero_padded_hex,
+    aes128_cbc_decrypt_bytes, aes128_cbc_encrypt_bytes, aes256_cbc_encrypt_hex, login_aes_decrypt,
+    login_aes_encrypt, playlist_aes_decrypt, playlist_aes_encrypt, rsa_encrypt_pkcs1_hex,
+    rsa_raw_zero_padded_hex,
 };
 use kugou_core::sign::sign_params_key;
 use kugou_core::KugouClient;
@@ -11,6 +12,10 @@ fn crypto_roundtrip_and_rsa_parse() {
     let (seed, ct) = playlist_aes_encrypt(r#"{"hello":"kugou"}"#).expect("playlist encrypt");
     let pt = playlist_aes_decrypt(&ct, &seed).expect("playlist decrypt");
     assert_eq!(pt, r#"{"hello":"kugou"}"#);
+
+    let (cseed, cbytes) = aes128_cbc_encrypt_bytes(r#"{"listid":123,"name":"test"}"#).expect("cloud enc");
+    let cpt = aes128_cbc_decrypt_bytes(&cbytes, &cseed).expect("cloud dec");
+    assert_eq!(cpt, r#"{"listid":123,"name":"test"}"#);
 
     let (lseed, lct) = login_aes_encrypt(r#"{"mobile":"13800000000"}"#).expect("login encrypt");
     let lpt = login_aes_decrypt(&lct, &lseed).expect("login decrypt");
@@ -233,4 +238,58 @@ async fn live_playlist_tracks_and_extended_apis() {
     let related = client.audio_related(32155307, 1, 10).await.expect("audio_related failed");
     println!("audio_related OK: len={} first={:?}", related.len(), related.first().map(|s| (&s.name, &s.singer, &s.hash)));
     assert!(!related.is_empty(), "expected related audio versions");
+}
+
+#[tokio::test]
+async fn live_artist_playlist_comment_barrage() {
+    let mut client = KugouClient::new(None, None);
+    let _ = client.register_device().await;
+
+    let artists = client.search_artists("周杰伦", 1, 5).await.expect("search_artists");
+    println!("search_artists OK: count={} first={:?}", artists.len(), artists.first());
+    assert!(!artists.is_empty(), "expected artist search results");
+    let aid = artists[0].author_id;
+
+    let detail = client.artist_detail(aid).await.expect("artist_detail");
+    println!("artist_detail OK: id={} name={} songs={} albums={} fans={}", detail.author_id, detail.author_name, detail.song_count, detail.album_count, detail.fans_count);
+    assert!(!detail.author_name.is_empty());
+
+    let audios = client.artist_audios(aid, "hot", 1, 10).await.expect("artist_audios");
+    println!("artist_audios OK: count={} first={:?}", audios.len(), audios.first().map(|s| (&s.name, &s.singer, &s.hash)));
+    assert!(!audios.is_empty(), "expected artist_audios");
+
+    let albums = client.artist_albums(aid, "hot", 1, 10).await.expect("artist_albums");
+    println!("artist_albums OK: count={} first={:?}", albums.len(), albums.first().map(|a| (a.album_id, &a.album_name, &a.publish_date)));
+    assert!(!albums.is_empty(), "expected artist_albums");
+
+    let tags = client.playlist_tags().await.expect("playlist_tags");
+    println!("playlist_tags OK: count={} sample={:?}", tags.len(), tags.iter().take(6).collect::<Vec<_>>());
+    assert!(!tags.is_empty(), "expected playlist_tags");
+
+    let top = client.top_playlists(tags[0].tag_id, 1, 6).await.expect("top_playlists by tag");
+    println!("top_playlists(tag={}:{}) OK: count={} first={:?}", tags[0].tag_id, tags[0].tag_name, top.len(), top.first().map(|p| &p.name));
+    let top0 = client.top_playlists(0, 1, 6).await.expect("top_playlists 0");
+    println!("top_playlists(0) OK: count={} first={:?}", top0.len(), top0.first().map(|p| (&p.name, &p.global_collection_id)));
+    if let Some(first_pl) = top.first().or(top0.first()) {
+        let sim = client.playlist_similar(&first_pl.global_collection_id).await.expect("playlist_similar");
+        println!("playlist_similar OK: count={} first={:?}", sim.len(), sim.first().map(|p| (&p.name, &p.global_collection_id)));
+        assert!(!sim.is_empty(), "expected similar playlists");
+    }
+
+    let cpage = client.song_comments_page(32155307, "C41E80A18D1448FA47086372999C7F43", "hot", 1, 10).await.expect("song_comments_page hot");
+    println!("song_comments_page(hot) OK: special_id={} total={} len={}", cpage.special_id, cpage.total, cpage.items.len());
+    assert!(!cpage.items.is_empty(), "expected hot comments");
+    assert!(!cpage.special_id.is_empty(), "expected special_id");
+
+    let cnew = client.song_comments_page(32155307, "C41E80A18D1448FA47086372999C7F43", "newest", 1, 10).await.expect("song_comments_page newest");
+    println!("song_comments_page(newest) OK: special_id={} len={}", cnew.special_id, cnew.items.len());
+    assert!(!cnew.items.is_empty(), "expected newest comments");
+
+    if let Some(with_reply) = cpage.items.iter().find(|c| c.reply_num > 0).or(cpage.items.first()) {
+        let floor = client.comment_floor(&cpage.special_id, &with_reply.id, 32155307, 1, 5).await.expect("comment_floor");
+        println!("comment_floor OK: tid={} count={}", with_reply.id, floor.len());
+    }
+
+    let bpage = client.song_barrage("C41E80A18D1448FA47086372999C7F43", 32155307, None, 1, 15).await.expect("song_barrage");
+    println!("song_barrage OK: special_id={} count={} first={:?}", bpage.special_id, bpage.items.len(), bpage.items.first().map(|b| (&b.user_name, &b.content)));
 }

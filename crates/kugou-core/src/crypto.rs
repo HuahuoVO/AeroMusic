@@ -59,6 +59,34 @@ pub fn calculate_mid(guid_md5: &str) -> String {
         .unwrap_or_else(|| "0".to_string())
 }
 
+/// 生成云歌单请求用随机 6 位字母数字 key + AES-128-CBC 原始密文字节（对应 createCloudRequest）
+pub fn aes128_cbc_encrypt_bytes(plaintext: &str) -> Result<(String, Vec<u8>), CryptoError> {
+    let key_seed = random_string(6);
+    let hash = md5_hex(&key_seed);
+    let aes_key = &hash.as_bytes()[0..16];
+    let aes_iv = &hash.as_bytes()[16..32];
+    let pt = plaintext.as_bytes();
+    let mut buf = vec![0u8; pt.len() + 16];
+    buf[..pt.len()].copy_from_slice(pt);
+    let ct = Aes128CbcEnc::new_from_slices(aes_key, aes_iv)
+        .map_err(|e| CryptoError::Aes(e.to_string()))?
+        .encrypt_padded_mut::<Pkcs7>(&mut buf, pt.len())
+        .map_err(|e| CryptoError::Aes(e.to_string()))?;
+    Ok((key_seed, ct.to_vec()))
+}
+
+pub fn aes128_cbc_decrypt_bytes(raw_cipher: &[u8], key_seed: &str) -> Result<String, CryptoError> {
+    let hash = md5_hex(key_seed);
+    let aes_key = &hash.as_bytes()[0..16];
+    let aes_iv = &hash.as_bytes()[16..32];
+    let mut buf = raw_cipher.to_vec();
+    let pt = Aes128CbcDec::new_from_slices(aes_key, aes_iv)
+        .map_err(|e| CryptoError::Aes(e.to_string()))?
+        .decrypt_padded_mut::<Pkcs7>(&mut buf)
+        .map_err(|e| CryptoError::Aes(e.to_string()))?;
+    Ok(String::from_utf8(pt.to_vec())?)
+}
+
 /// 生成歌单/设备注册用随机 6 位小写 key + AES-128-CBC (Base64)
 pub fn playlist_aes_encrypt(plaintext: &str) -> Result<(String, String), CryptoError> {
     let key_seed = random_string(6).to_lowercase();

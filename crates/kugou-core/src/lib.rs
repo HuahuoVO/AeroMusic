@@ -1,5 +1,7 @@
+pub mod artist;
 pub mod auth;
 pub mod client;
+pub mod comment;
 pub mod config;
 pub mod crypto;
 pub mod discover;
@@ -11,7 +13,7 @@ pub mod vip;
 
 pub use client::{KugouClient, KugouError};
 pub use types::{
-    AuthSession, CommentItem, DeviceIdentity, HotSearchItem, LyricLine, PlayUrlResult,
-    PlaylistSummary, QrCheckResult, QrCodePayload, RankSummary, SongClimax, SongItem,
-    VipClaimResult, VipStatus,
+    AlbumSummary, ArtistSummary, AuthSession, BarrageItem, BarragePage, CommentItem, CommentPage,
+    DeviceIdentity, HotSearchItem, LyricLine, PlayUrlResult, PlaylistSummary, PlaylistTag,
+    QrCheckResult, QrCodePayload, RankSummary, SongClimax, SongItem, VipClaimResult, VipStatus,
 };

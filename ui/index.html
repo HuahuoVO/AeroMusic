@@ -64,10 +64,16 @@
         </div>
       </div>
 
-      <button class="create-playlist-btn" id="newPlaylistBtn">
-        <span class="icon" data-icon="plus"></span>
-        <span>新建歌单</span>
-      </button>
+      <div class="sidebar-footer-actions">
+        <button class="create-playlist-btn" id="newPlaylistBtn">
+          <span class="icon" data-icon="plus"></span>
+          <span>新建歌单</span>
+        </button>
+        <button class="create-playlist-btn import-pl-btn" id="importPlaylistBtn" title="导入外部歌单链接">
+          <span class="icon" data-icon="download"></span>
+          <span>导入</span>
+        </button>
+      </div>
     </aside>
 
     <!-- 右侧主内容区 -->
@@ -89,6 +95,7 @@
         </div>
 
         <div class="topbar-right">
+          <button class="icon-btn show-mobile-only" id="mobileDesktopLyricBtn" title="桌面悬浮歌词" data-icon="desktopLyric"></button>
           <button class="icon-btn" id="themeToggleBtn" title="切换浅色/深色玻璃" data-icon="moon"></button>
           <button class="icon-btn" id="stageOpenBtn" title="沉浸舞台 (Mineradio)" data-icon="stage"></button>
           <button class="icon-btn" id="settingsBtn" title="设置" data-icon="settings"></button>
@@ -139,13 +146,40 @@
           <div class="page-actions" id="pageActions"></div>
         </section>
 
-        <!-- 探索发现专属分区（推荐歌单 / 排行榜 / 新歌速递 / 私人FM） -->
+        <!-- 歌手详情主页横幅（点击任意歌手名 / 歌手卡片进入） -->
+        <section class="artist-hero glass-surface" id="artistHero" hidden>
+          <div class="artist-hero-top">
+            <div class="artist-avatar-ring">
+              <img id="artistAvatarImg" src="./assets/music-icon.png" alt="" referrerpolicy="no-referrer" />
+            </div>
+            <div class="artist-meta">
+              <div class="artist-name-row">
+                <h1 class="artist-title" id="artistTitle">歌手</h1>
+                <button type="button" class="primary-btn artist-follow-btn" id="artistFollowBtn">+ 关注</button>
+              </div>
+              <div class="artist-stats" id="artistStats"></div>
+              <p class="artist-intro" id="artistIntro"></p>
+            </div>
+          </div>
+          <div class="artist-tabs-row">
+            <div class="folia-seg" id="artistSeg">
+              <button type="button" class="folia-seg-cell active" data-atab="hot">热门单曲</button>
+              <button type="button" class="folia-seg-cell" data-atab="new">最新单曲</button>
+              <button type="button" class="folia-seg-cell" data-atab="albums">专辑</button>
+            </div>
+            <button type="button" class="secondary-btn" id="artistPlayAllBtn">播放全部</button>
+          </div>
+          <div class="library-grid" id="artistAlbumGrid" hidden></div>
+        </section>
+
+        <!-- 探索发现专属分区（推荐歌单 / 排行榜 / 新歌速递 / 关注新歌 / 私人FM） -->
         <section class="discover-panel glass-surface" id="discoverPanel" hidden>
           <div class="discover-tabs-row">
             <div class="folia-seg" id="discoverSeg">
               <button type="button" class="folia-seg-cell active" data-dtab="playlists">推荐歌单</button>
               <button type="button" class="folia-seg-cell" data-dtab="ranks">排行榜</button>
               <button type="button" class="folia-seg-cell" data-dtab="newsongs">新歌速递</button>
+              <button type="button" class="folia-seg-cell" data-dtab="follow">关注新歌</button>
               <button type="button" class="folia-seg-cell" data-dtab="fm">私人 FM</button>
             </div>
             <div class="newsong-subtabs" id="newsongSubtabs" hidden>
@@ -156,7 +190,34 @@
               <button type="button" class="chip-btn" data-nstab="japan">日本</button>
             </div>
           </div>
+          <!-- 歌单分类标签条（由 /playlist/tags 动态加载） -->
+          <div class="playlist-tag-wrap" id="playlistTagWrap" hidden>
+            <div class="playlist-tag-bar" id="playlistTagBar"></div>
+            <button type="button" class="chip-btn" id="playlistTagExpandBtn">全部分类 ▾</button>
+          </div>
+          <div class="playlist-tag-drawer" id="playlistTagDrawer" hidden></div>
+          <!-- 已关注歌手头像条（在「关注新歌」页展示） -->
+          <div class="followed-artists-strip" id="followedArtistsStrip" hidden></div>
           <div class="library-grid" id="discoverGrid"></div>
+        </section>
+
+        <!-- 搜索页匹配歌手条（搜歌时同时匹配歌手主页入口） -->
+        <section class="search-artists-panel glass-surface" id="searchArtistsPanel" hidden>
+          <div class="hot-search-title"><span class="icon-sm" data-icon="user"></span><span>相关歌手</span></div>
+          <div class="followed-artists-strip" id="searchArtistsStrip"></div>
+        </section>
+
+        <!-- 歌单内快速搜索 / 排序模式提示条 -->
+        <section class="playlist-tools-bar glass-surface" id="playlistToolsBar" hidden>
+          <div class="pl-filter-box">
+            <span class="icon-sm" data-icon="search"></span>
+            <input id="playlistFilterInput" type="text" placeholder="在当前歌单内快速筛选歌曲或歌手..." autocomplete="off" />
+          </div>
+          <div class="pl-sort-banner" id="plSortBanner" hidden>
+            <span>排序模式：点右侧 ↑ / ↓ 调整顺序</span>
+            <button type="button" class="secondary-btn" id="cancelSortPlBtn">取消</button>
+            <button type="button" class="primary-btn" id="saveSortPlBtn">保存排序</button>
+          </div>
         </section>
 
         <!-- 搜索页热搜胶囊 -->
@@ -189,6 +250,12 @@
           </div>
           <div class="track-list" id="trackList"></div>
           <div class="empty-state" id="emptyState" hidden>暂无歌曲，试试搜索或切换歌单</div>
+        </section>
+
+        <!-- 相似歌单推荐卡片架（打开歌单时展示） -->
+        <section class="similar-pl-panel glass-surface" id="similarPlPanel" hidden>
+          <div class="hot-search-title"><span class="icon-sm" data-icon="compass"></span><span>相似歌单推荐</span></div>
+          <div class="similar-pl-strip" id="similarPlStrip"></div>
         </section>
 
         <!-- 无限下滑加载状态条 -->
@@ -254,6 +321,7 @@
           </div>
         </div>
         <button class="pb-btn hide-mobile" id="pbQueueBtn" title="播放队列" data-icon="queue"></button>
+        <button class="pb-btn hide-mobile" id="pbDesktopLyricBtn" title="桌面歌词" data-icon="desktopLyric"></button>
         <button class="pb-btn hide-mobile" id="pbLyricBtn" title="沉浸歌词舞台" data-icon="lyric"></button>
         <button class="pb-btn pb-more-fab" id="pbMoreBtn" title="当前歌曲更多操作" data-icon="moreH"></button>
       </div>
@@ -285,6 +353,8 @@
   <section class="cinema-stage" id="cinemaStage" aria-hidden="true">
     <canvas id="particleCanvas"></canvas>
     <div class="stage-bg-glow" id="stageBgGlow"></div>
+    <!-- 沉浸舞台歌曲弹幕悬浮层（非阻塞、不拦截手势与歌词点击） -->
+    <div class="stage-barrage-layer" id="stageBarrageLayer" aria-hidden="true"></div>
 
     <div class="stage-topbar">
       <button class="stage-dock-btn" id="stageCloseBtn" title="返回主界面" data-icon="chevronDown"></button>
@@ -293,8 +363,10 @@
         <span class="b-light">Aero</span><span class="b-sage">ra</span><span class="b-gold">dio</span>
       </div>
       <div class="stage-top-actions">
-        <button class="stage-dock-btn" id="stageCommentBtn" title="歌曲热评" data-icon="comment"></button>
-        <button class="stage-dock-btn" id="stageShelfToggleBtn" title="3D 歌单架" data-icon="shelf"></button>
+        <button class="stage-dock-btn hide-mobile" id="stageBarrageBtn" title="歌曲弹幕开关" data-icon="barrage"></button>
+        <button class="stage-dock-btn hide-mobile" id="stageDesktopLyricBtn" title="桌面歌词" data-icon="desktopLyric"></button>
+        <button class="stage-dock-btn hide-mobile" id="stageCommentBtn" title="歌曲评论与弹幕" data-icon="comment"></button>
+        <button class="stage-dock-btn hide-mobile" id="stageShelfToggleBtn" title="3D 歌单架" data-icon="shelf"></button>
         <button class="stage-dock-btn" id="stageMoreBtn" title="当前歌曲更多操作" data-icon="moreH"></button>
       </div>
     </div>
@@ -325,6 +397,11 @@
 
     <!-- 独立固定在歌词页面最底部的音浪进度条与控制浮坞（不嵌套在内容容器中） -->
     <div class="stage-footer">
+      <!-- 舞台内快捷发弹幕悬浮胶囊（开启弹幕时显示） -->
+      <div class="stage-barrage-composer" id="stageBarrageComposer" hidden>
+        <input id="stageBarrageInput" type="text" maxlength="60" placeholder="发一条实时弹幕和听友互动..." autocomplete="off" />
+        <button type="button" class="stage-barrage-send" id="stageBarrageSendBtn" title="发送弹幕" data-icon="send"></button>
+      </div>
       <div class="stage-progress-row">
         <span class="pb-time" id="stCurTime">00:00</span>
         <div class="wave-slider stage-wave" id="stSlider" role="slider" tabindex="0" aria-label="播放进度">
@@ -381,7 +458,7 @@
         </button>
         <button type="button" class="np-tile" id="npSingerBtn">
           <span class="np-tile-icon" data-icon="user"></span>
-          <span class="np-tile-label">搜该歌手</span>
+          <span class="np-tile-label">歌手主页</span>
         </button>
         <button type="button" class="np-tile" id="npQueueBtn">
           <span class="np-tile-icon" data-icon="queue"></span>
@@ -391,6 +468,23 @@
           <span class="np-tile-icon" id="npModeIcon" data-icon="repeat"></span>
           <span class="np-tile-label" id="npModeLabel">列表循环</span>
         </button>
+      </div>
+      <div class="setting-row">
+        <span>桌面悬浮歌词</span>
+        <div class="cache-inline">
+          <button class="secondary-btn" id="npUnlockLyricBtn" hidden>解锁穿透</button>
+          <label class="inline-switch">
+            <input class="folia-switch-input" type="checkbox" id="npDesktopLyricChk" />
+            <span class="folia-switch-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>舞台歌曲弹幕</span>
+        <label class="inline-switch">
+          <input class="folia-switch-input" type="checkbox" id="npBarrageChk" />
+          <span class="folia-switch-track"></span>
+        </label>
       </div>
       <div class="setting-row">
         <span>播放倍速</span>
@@ -412,7 +506,8 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="secondary-btn" id="npShareBtn">复制歌名分享</button>
+        <button class="secondary-btn" id="npShelfBtn">3D 歌单架</button>
+        <button class="secondary-btn" id="npShareBtn">复制分享</button>
         <button class="primary-btn" data-close="nowPlayingModal">完成</button>
       </div>
     </div>
@@ -576,7 +671,7 @@
 
   <!-- 弹窗：设置 -->
   <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
-    <div class="modal-glass small">
+    <div class="modal-glass settings-modal">
       <div class="sheet-handle"></div>
       <div class="modal-head">
         <h3>设置</h3>
@@ -587,6 +682,24 @@
         <input class="folia-switch-input" type="checkbox" id="autoClaimVipChk" checked />
         <span class="folia-switch-track"></span>
       </label>
+      <div class="setting-row">
+        <span>桌面悬浮歌词</span>
+        <div class="cache-inline">
+          <button class="secondary-btn" id="settingsUnlockLyricBtn" hidden>解锁穿透</button>
+          <label class="inline-switch">
+            <input class="folia-switch-input" type="checkbox" id="settingsDesktopLyricChk" />
+            <span class="folia-switch-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="setting-row win-only-row" id="closeActionRow">
+        <span>点击关闭按钮时</span>
+        <div class="folia-seg" id="closeActionSeg">
+          <button type="button" class="folia-seg-cell active" data-close-act="ask">每次询问</button>
+          <button type="button" class="folia-seg-cell" data-close-act="tray">最小化托盘</button>
+          <button type="button" class="folia-seg-cell" data-close-act="exit">直接退出</button>
+        </div>
+      </div>
       <div class="setting-row">
         <span>外观主题</span>
         <div class="folia-seg" id="themeSeg">
@@ -634,6 +747,35 @@
     <div class="queue-list" id="queueList"></div>
   </aside>
 
+  <!-- 弹窗：Windows 点击关闭按钮行为选择（最小化到系统托盘 / 直接退出） -->
+  <div class="modal-backdrop" id="closeConfirmModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>关闭 AeroMusic</h3>
+        <button class="icon-btn" data-close="closeConfirmModal" data-icon="winClose"></button>
+      </div>
+      <p class="confirm-msg">选择关闭窗口后的操作（最小化到系统托盘后音乐将继续在后台播放，随时点击托盘图标即可恢复）：</p>
+      <div class="close-choice-grid">
+        <button type="button" class="close-choice-card is-primary" id="closeToTrayBtn">
+          <span class="close-choice-icon" data-icon="tray"></span>
+          <span class="close-choice-title">最小化到托盘</span>
+          <span class="close-choice-sub">后台继续播放</span>
+        </button>
+        <button type="button" class="close-choice-card is-danger" id="closeExitBtn">
+          <span class="close-choice-icon" data-icon="power"></span>
+          <span class="close-choice-title">退出程序</span>
+          <span class="close-choice-sub">彻底关闭软件</span>
+        </button>
+      </div>
+      <label class="switch-row">
+        <span>记住我的选择（可在设置中修改）</span>
+        <input class="folia-switch-input" type="checkbox" id="rememberCloseActionChk" />
+        <span class="folia-switch-track"></span>
+      </label>
+    </div>
+  </div>
+
   <!-- 统一玻璃拟态确认气泡框（替代一切原生 confirm/alert） -->
   <div class="modal-backdrop" id="confirmModal" aria-hidden="true">
     <div class="modal-glass small">
@@ -652,15 +794,71 @@
     </div>
   </div>
 
-  <!-- 弹窗：歌曲评论 -->
+  <!-- 弹窗：编辑歌单信息（重命名 / 简介 / 标签） -->
+  <div class="modal-backdrop" id="editPlaylistModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>编辑歌单信息</h3>
+        <button class="icon-btn" data-close="editPlaylistModal" data-icon="winClose"></button>
+      </div>
+      <input class="glass-input" id="editPlaylistName" type="text" placeholder="歌单名称" />
+      <input class="glass-input" id="editPlaylistTags" type="text" placeholder="标签（可选，逗号分隔，如：华语,深夜）" />
+      <textarea class="glass-textarea" id="editPlaylistIntro" rows="3" placeholder="写一段歌单简介（可选）"></textarea>
+      <div class="modal-actions">
+        <button class="secondary-btn" data-close="editPlaylistModal">取消</button>
+        <button class="primary-btn" id="confirmEditPlaylist">保存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：外部歌单链接导入 -->
+  <div class="modal-backdrop" id="importPlaylistModal" aria-hidden="true">
+    <div class="modal-glass small">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>导入外部歌单</h3>
+        <button class="icon-btn" data-close="importPlaylistModal" data-icon="winClose"></button>
+      </div>
+      <textarea class="glass-textarea" id="importPlaylistUrlInput" rows="3" placeholder="粘贴 QQ音乐 / 网易云音乐 / 酷我等外部歌单分享链接（含 https://...）"></textarea>
+      <p class="modal-tip" id="importPlaylistStatusTip">提交后由酷狗云端自动匹配歌曲并生成到「创建的歌单」中</p>
+      <div class="modal-actions">
+        <button class="secondary-btn" data-close="importPlaylistModal">取消</button>
+        <button class="primary-btn" id="confirmImportPlaylist">开始导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗：歌曲评论互动 & 歌曲弹幕 -->
   <div class="modal-backdrop" id="commentsModal" aria-hidden="true">
     <div class="modal-glass comments-modal">
       <div class="sheet-handle"></div>
       <div class="modal-head">
-        <h3 id="commentsTitle">歌曲热评</h3>
+        <div class="comments-head-left">
+          <h3 id="commentsTitle">歌曲评论</h3>
+          <span class="muted comments-count-badge" id="commentsTotalBadge"></span>
+        </div>
         <button class="icon-btn" data-close="commentsModal" data-icon="winClose"></button>
       </div>
+      <div class="folia-seg comments-tabs" id="commentsSeg">
+        <button type="button" class="folia-seg-cell active" data-ctab="hot">热门评论</button>
+        <button type="button" class="folia-seg-cell" data-ctab="newest">最新评论</button>
+        <button type="button" class="folia-seg-cell" data-ctab="barrage">歌曲弹幕</button>
+      </div>
       <div class="comments-list" id="commentsList"></div>
+      <div class="comments-load-more" id="commentsLoadMoreWrap" hidden>
+        <button type="button" class="secondary-btn" id="commentsLoadMoreBtn">加载更多</button>
+      </div>
+      <div class="comments-composer">
+        <div class="reply-target-chip" id="replyTargetChip" hidden>
+          <span id="replyTargetText">回复 @某人</span>
+          <button type="button" class="reply-cancel-btn" id="cancelReplyBtn" title="取消回复">×</button>
+        </div>
+        <div class="comments-composer-row">
+          <input class="glass-input" id="commentComposerInput" type="text" maxlength="160" placeholder="写下此刻听歌的心情..." autocomplete="off" />
+          <button type="button" class="primary-btn comments-send-btn" id="commentSendBtn">发送</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -668,8 +866,9 @@
   <div class="context-popover" id="songMenuPopover" aria-hidden="true">
     <button class="ctx-item" id="ctxPlayBtn"><span data-icon="play"></span><span>立即播放</span></button>
     <button class="ctx-item" id="ctxNextBtn"><span data-icon="next"></span><span>下一首播放</span></button>
+    <button class="ctx-item" id="ctxArtistBtn"><span data-icon="user"></span><span>查看歌手主页</span></button>
     <button class="ctx-item" id="ctxAddPlBtn"><span data-icon="plus"></span><span>收藏到歌单</span></button>
-    <button class="ctx-item" id="ctxCommentBtn"><span data-icon="comment"></span><span>查看热评</span></button>
+    <button class="ctx-item" id="ctxCommentBtn"><span data-icon="comment"></span><span>评论与弹幕</span></button>
     <button class="ctx-item danger" id="ctxRemoveBtn" hidden><span data-icon="winClose"></span><span>从歌单移除</span></button>
   </div>
 

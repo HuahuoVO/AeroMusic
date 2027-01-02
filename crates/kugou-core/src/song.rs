@@ -337,10 +337,21 @@ pub fn parse_search_song(v: Value) -> Option<SongItem> {
     } else {
         (raw_name.to_string(), "未知歌手".to_string())
     };
+    let singer_id = v
+        .pointer("/Singers/0/id")
+        .or_else(|| v.pointer("/singerinfo/0/id"))
+        .or_else(|| v.pointer("/authors/0/base/author_id"))
+        .or_else(|| v.pointer("/authors/0/author_id"))
+        .or_else(|| v.get("author_id"))
+        .or_else(|| v.get("SingerId"))
+        .or_else(|| v.get("singerid"))
+        .and_then(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(0);
     Some(SongItem {
         hash,
         name,
         singer,
+        singer_id,
         album_name: v
             .get("AlbumName")
             .or_else(|| v.get("album_name"))

@@ -2,14 +2,100 @@ mod state;
 
 use chrono::NaiveDate;
 use kugou_core::{
-    AuthSession, CommentItem, HotSearchItem, KugouClient, KugouError, LyricLine, PlayUrlResult,
-    PlaylistSummary, QrCheckResult, QrCodePayload, RankSummary, SongClimax, SongItem,
-    VipClaimResult, VipStatus,
+    AlbumSummary, ArtistSummary, AuthSession, BarragePage, CommentItem, CommentPage,
+    HotSearchItem, KugouClient, KugouError, LyricLine, PlayUrlResult, PlaylistSummary,
+    PlaylistTag, QrCheckResult, QrCodePayload, RankSummary, SongClimax, SongItem, VipClaimResult,
+    VipStatus,
 };
 use serde_json::{json, Value};
 use state::AppState;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex as StdMutex, OnceLock};
 use tauri::{Manager, State};
+#[cfg(desktop)]
+use tauri::Emitter;
+
+static EXITING: AtomicBool = AtomicBool::new(false);
+static DESKTOP_LYRIC_LOCKED: AtomicBool = AtomicBool::new(false);
+
+fn last_lyric_store() -> &'static StdMutex<Option<Value>> {
+    static STORE: OnceLock<StdMutex<Option<Value>>> = OnceLock::new();
+    STORE.get_or_init(|| StdMutex::new(None))
+}
+
+#[cfg(desktop)]
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+#[cfg(desktop)]
+fn open_desktop_lyric_window(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("desktop-lyric") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        return Ok(());
+    }
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        app,
+        "desktop-lyric",
+        tauri::WebviewUrl::App("desktop-lyric.html".into()),
+    )
+    .title("AeroMusic 桌面歌词")
+    .inner_size(820.0, 156.0)
+    .min_inner_size(420.0, 96.0)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(true)
+    .focused(false);
+
+    if let Ok(Some(mon)) = app.primary_monitor() {
+        let sf = mon.scale_factor().max(1.0);
+        let mon_w = mon.size().width as f64 / sf;
+        let mon_h = mon.size().height as f64 / sf;
+        let x = ((mon_w - 820.0) / 2.0).max(20.0);
+        let y = (mon_h - 216.0).max(60.0);
+        builder = builder.position(x, y);
+    }
+
+    let win = builder.build().map_err(err_str)?;
+    let locked = DESKTOP_LYRIC_LOCKED.load(Ordering::SeqCst);
+    let _ = win.set_ignore_cursor_events(locked);
+    Ok(())
+}
+
+#[cfg(desktop)]
+fn set_desktop_lyric_window_enabled(app: &tauri::AppHandle, target_on: bool) -> Result<bool, String> {
+    if target_on {
+        DESKTOP_LYRIC_LOCKED.store(false, Ordering::SeqCst);
+        open_desktop_lyric_window(app)?;
+        let _ = app.emit_to(
+            "main",
+            "aero://desktop-lyric-toggled",
+            json!({ "enabled": true, "locked": false }),
+        );
+        Ok(true)
+    } else {
+        DESKTOP_LYRIC_LOCKED.store(false, Ordering::SeqCst);
+        if let Some(w) = app.get_webview_window("desktop-lyric") {
+            let _ = w.set_ignore_cursor_events(false);
+            let _ = w.close();
+        }
+        let _ = app.emit_to(
+            "main",
+            "aero://desktop-lyric-toggled",
+            json!({ "enabled": false, "locked": false }),
+        );
+        Ok(false)
+    }
+}
 
 fn dir_size_bytes(path: &Path) -> u64 {
     let mut total = 0u64;
@@ -62,6 +148,124 @@ fn is_window_maximized(#[allow(unused_variables)] window: tauri::Window) -> bool
 }
 
 #[tauri::command]
+fn hide_to_tray(#[allow(unused_variables)] app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        if let Some(w) = app.get_webview_window("main") {
+            w.hide().map_err(err_str)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn exit_app(app: tauri::AppHandle) {
+    EXITING.store(true, Ordering::SeqCst);
+    #[cfg(desktop)]
+    {
+        if let Some(lw) = app.get_webview_window("desktop-lyric") {
+            let _ = lw.close();
+        }
+    }
+    app.exit(0);
+}
+
+#[tauri::command]
+async fn toggle_desktop_lyric(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    enabled: Option<bool>,
+) -> Result<Value, String> {
+    #[cfg(desktop)]
+    {
+        let currently_open = app.get_webview_window("desktop-lyric").is_some();
+        let target = enabled.unwrap_or(!currently_open);
+        let actual = set_desktop_lyric_window_enabled(&app, target)?;
+        {
+            let mut s = state.settings.lock().await;
+            s.desktop_lyric_enabled = actual;
+        }
+        let _ = state.save().await;
+        Ok(json!({
+            "enabled": actual,
+            "locked": DESKTOP_LYRIC_LOCKED.load(Ordering::SeqCst)
+        }))
+    }
+    #[cfg(not(desktop))]
+    {
+        let target = enabled.unwrap_or(false);
+        {
+            let mut s = state.settings.lock().await;
+            s.desktop_lyric_enabled = target;
+        }
+        let _ = state.save().await;
+        Ok(json!({ "enabled": target, "locked": false }))
+    }
+}
+
+#[tauri::command]
+fn set_desktop_lyric_locked(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    locked: bool,
+) -> Result<bool, String> {
+    DESKTOP_LYRIC_LOCKED.store(locked, Ordering::SeqCst);
+    #[cfg(desktop)]
+    {
+        if let Some(w) = app.get_webview_window("desktop-lyric") {
+            w.set_ignore_cursor_events(locked).map_err(err_str)?;
+        }
+        let _ = app.emit_to("main", "aero://lyric-lock-changed", locked);
+        let _ = app.emit_to("desktop-lyric", "aero://lyric-lock-changed", locked);
+    }
+    Ok(locked)
+}
+
+#[tauri::command]
+fn get_desktop_lyric_state(#[allow(unused_variables)] app: tauri::AppHandle) -> Value {
+    let latest = last_lyric_store()
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
+    #[cfg(desktop)]
+    let enabled = app.get_webview_window("desktop-lyric").is_some();
+    #[cfg(not(desktop))]
+    let enabled = false;
+    json!({
+        "enabled": enabled,
+        "locked": DESKTOP_LYRIC_LOCKED.load(Ordering::SeqCst),
+        "latest": latest
+    })
+}
+
+#[tauri::command]
+fn push_desktop_lyric(#[allow(unused_variables)] app: tauri::AppHandle, payload: Value) {
+    if let Ok(mut g) = last_lyric_store().lock() {
+        *g = Some(payload.clone());
+    }
+    #[cfg(desktop)]
+    {
+        if app.get_webview_window("desktop-lyric").is_some() {
+            let _ = app.emit_to("desktop-lyric", "aero://lyric-sync", payload);
+        }
+    }
+}
+
+#[tauri::command]
+fn desktop_lyric_action(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    #[allow(unused_variables)] action: String,
+) {
+    #[cfg(desktop)]
+    {
+        if action == "show_main" {
+            show_main_window(&app);
+        } else {
+            let _ = app.emit_to("main", "aero://media-action", action);
+        }
+    }
+}
+
+#[tauri::command]
 async fn get_session(state: State<'_, AppState>) -> Result<Value, String> {
     let client = state.client.lock().await;
     let settings = state.settings.lock().await;
@@ -71,7 +275,9 @@ async fn get_session(state: State<'_, AppState>) -> Result<Value, String> {
         "preferred_quality": settings.preferred_quality,
         "auto_claim_vip": settings.auto_claim_vip,
         "theme": settings.theme,
-        "max_cache_mb": settings.max_cache_mb
+        "max_cache_mb": settings.max_cache_mb,
+        "close_action": settings.close_action,
+        "desktop_lyric_enabled": settings.desktop_lyric_enabled
     }))
 }
 
@@ -635,12 +841,330 @@ async fn remove_tracks_from_playlist(
 }
 
 #[tauri::command]
+async fn playlist_update(
+    state: State<'_, AppState>,
+    listid: u64,
+    name: Option<String>,
+    intro: Option<String>,
+    tags: Option<String>,
+    sort: Option<u64>,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .playlist_update(
+            listid,
+            name.as_deref(),
+            intro.as_deref(),
+            tags.as_deref(),
+            sort,
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn playlist_tracks_sort(
+    state: State<'_, AppState>,
+    listid: u64,
+    ordered_fileids: Vec<u64>,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .playlist_tracks_sort(listid, &ordered_fileids)
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn import_playlist_url(state: State<'_, AppState>, url: String) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client.import_playlist_url(&url).await.map_err(err_str)
+}
+
+#[tauri::command]
+async fn import_playlist_status(
+    state: State<'_, AppState>,
+    ids: Vec<u64>,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client.import_playlist_status(&ids).await.map_err(err_str)
+}
+
+#[tauri::command]
+async fn playlist_tags(state: State<'_, AppState>) -> Result<Vec<PlaylistTag>, String> {
+    let client = state.client.lock().await;
+    client.playlist_tags().await.map_err(err_str)
+}
+
+#[tauri::command]
+async fn playlist_similar(
+    state: State<'_, AppState>,
+    global_collection_id: String,
+) -> Result<Vec<PlaylistSummary>, String> {
+    let client = state.client.lock().await;
+    client
+        .playlist_similar(&global_collection_id)
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn search_artists(
+    state: State<'_, AppState>,
+    keywords: String,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<Vec<ArtistSummary>, String> {
+    let client = state.client.lock().await;
+    client
+        .search_artists(&keywords, page.unwrap_or(1), pagesize.unwrap_or(20))
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn artist_detail(
+    state: State<'_, AppState>,
+    author_id: u64,
+) -> Result<ArtistSummary, String> {
+    let client = state.client.lock().await;
+    client.artist_detail(author_id).await.map_err(err_str)
+}
+
+#[tauri::command]
+async fn artist_audios(
+    state: State<'_, AppState>,
+    author_id: u64,
+    sort: Option<String>,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<Vec<SongItem>, String> {
+    let client = state.client.lock().await;
+    client
+        .artist_audios(
+            author_id,
+            sort.as_deref().unwrap_or("hot"),
+            page.unwrap_or(1),
+            pagesize.unwrap_or(30),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn artist_albums(
+    state: State<'_, AppState>,
+    author_id: u64,
+    sort: Option<String>,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<Vec<AlbumSummary>, String> {
+    let client = state.client.lock().await;
+    client
+        .artist_albums(
+            author_id,
+            sort.as_deref().unwrap_or("hot"),
+            page.unwrap_or(1),
+            pagesize.unwrap_or(30),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn artist_set_follow(
+    state: State<'_, AppState>,
+    author_id: u64,
+    follow: bool,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .artist_set_follow(author_id, follow)
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn user_followed_artists(state: State<'_, AppState>) -> Result<Vec<ArtistSummary>, String> {
+    let client = state.client.lock().await;
+    client.user_followed_artists().await.map_err(err_str)
+}
+
+#[tauri::command]
+async fn artist_follow_newsongs(
+    state: State<'_, AppState>,
+    last_album_id: Option<u64>,
+    pagesize: Option<u32>,
+    opt_sort: Option<u32>,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .artist_follow_newsongs(
+            last_album_id.unwrap_or(0),
+            pagesize.unwrap_or(30),
+            opt_sort.unwrap_or(1),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn song_comments_page(
+    state: State<'_, AppState>,
+    mixsongid: u64,
+    hash: Option<String>,
+    sort: Option<String>,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<CommentPage, String> {
+    let client = state.client.lock().await;
+    client
+        .song_comments_page(
+            mixsongid,
+            hash.as_deref().unwrap_or(""),
+            sort.as_deref().unwrap_or("hot"),
+            page.unwrap_or(1),
+            pagesize.unwrap_or(30),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn comment_floor(
+    state: State<'_, AppState>,
+    special_id: String,
+    tid: String,
+    mixsongid: Option<u64>,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<Vec<CommentItem>, String> {
+    let client = state.client.lock().await;
+    client
+        .comment_floor(
+            &special_id,
+            &tid,
+            mixsongid.unwrap_or(0),
+            page.unwrap_or(1),
+            pagesize.unwrap_or(30),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn send_song_comment(
+    state: State<'_, AppState>,
+    mixsongid: u64,
+    special_id: Option<String>,
+    song_name: Option<String>,
+    content: String,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .send_song_comment(
+            mixsongid,
+            special_id.as_deref(),
+            song_name.as_deref(),
+            &content,
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn reply_song_comment(
+    state: State<'_, AppState>,
+    special_id: String,
+    song_name: Option<String>,
+    tid: String,
+    pid: Option<String>,
+    reply_user_name: Option<String>,
+    reply_content: Option<String>,
+    content: String,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .reply_song_comment(
+            &special_id,
+            song_name.as_deref().unwrap_or(""),
+            &tid,
+            pid.as_deref(),
+            reply_user_name.as_deref(),
+            reply_content.as_deref(),
+            &content,
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn delete_song_comment(
+    state: State<'_, AppState>,
+    special_id: String,
+    cid: String,
+    tid: Option<String>,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .delete_song_comment(&special_id, &cid, tid.as_deref())
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn song_barrage(
+    state: State<'_, AppState>,
+    hash: String,
+    mixsongid: Option<u64>,
+    special_id: Option<String>,
+    page: Option<u32>,
+    pagesize: Option<u32>,
+) -> Result<BarragePage, String> {
+    let client = state.client.lock().await;
+    client
+        .song_barrage(
+            &hash,
+            mixsongid.unwrap_or(0),
+            special_id.as_deref(),
+            page.unwrap_or(1),
+            pagesize.unwrap_or(40),
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
+async fn send_song_barrage(
+    state: State<'_, AppState>,
+    hash: String,
+    mixsongid: Option<u64>,
+    special_id: Option<String>,
+    song_name: Option<String>,
+    content: String,
+) -> Result<Value, String> {
+    let client = state.client.lock().await;
+    client
+        .send_song_barrage(
+            &hash,
+            mixsongid.unwrap_or(0),
+            special_id.as_deref(),
+            song_name.as_deref(),
+            &content,
+        )
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
 async fn save_preferences(
     state: State<'_, AppState>,
     preferred_quality: Option<String>,
     auto_claim_vip: Option<bool>,
     theme: Option<String>,
     max_cache_mb: Option<u32>,
+    close_action: Option<String>,
+    desktop_lyric_enabled: Option<bool>,
 ) -> Result<(), String> {
     {
         let mut s = state.settings.lock().await;
@@ -656,13 +1180,21 @@ async fn save_preferences(
         if let Some(mb) = max_cache_mb {
             s.max_cache_mb = mb.clamp(30, 500);
         }
+        if let Some(ca) = close_action {
+            if matches!(ca.as_str(), "ask" | "tray" | "exit") {
+                s.close_action = ca;
+            }
+        }
+        if let Some(dl) = desktop_lyric_enabled {
+            s.desktop_lyric_enabled = dl;
+        }
     }
     state.save().await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .setup(|app| {
             let dir = app
                 .path()
@@ -672,10 +1204,161 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&dir);
             let store_path = dir.join("session.json");
             app.manage(AppState::load(store_path));
+
+            #[cfg(desktop)]
+            {
+                use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+                use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+                let show_i = MenuItem::with_id(app, "tray_show", "显示 AeroMusic", true, None::<&str>)?;
+                let toggle_i = MenuItem::with_id(app, "tray_toggle", "播放 / 暂停", true, None::<&str>)?;
+                let prev_i = MenuItem::with_id(app, "tray_prev", "上一首", true, None::<&str>)?;
+                let next_i = MenuItem::with_id(app, "tray_next", "下一首", true, None::<&str>)?;
+                let sep1 = PredefinedMenuItem::separator(app)?;
+                let lyric_i = MenuItem::with_id(app, "tray_lyric", "显示 / 隐藏桌面歌词", true, None::<&str>)?;
+                let unlock_i = MenuItem::with_id(app, "tray_unlock_lyric", "解锁桌面歌词穿透", true, None::<&str>)?;
+                let sep2 = PredefinedMenuItem::separator(app)?;
+                let quit_i = MenuItem::with_id(app, "tray_quit", "退出 AeroMusic", true, None::<&str>)?;
+
+                let menu = Menu::with_items(
+                    app,
+                    &[
+                        &show_i, &toggle_i, &prev_i, &next_i, &sep1, &lyric_i, &unlock_i, &sep2, &quit_i,
+                    ],
+                )?;
+
+                let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+                    .menu(&menu)
+                    .tooltip("AeroMusic")
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app_handle, event| match event.id.as_ref() {
+                        "tray_show" => show_main_window(app_handle),
+                        "tray_toggle" => {
+                            let _ = app_handle.emit_to("main", "aero://media-action", "toggle");
+                        }
+                        "tray_prev" => {
+                            let _ = app_handle.emit_to("main", "aero://media-action", "prev");
+                        }
+                        "tray_next" => {
+                            let _ = app_handle.emit_to("main", "aero://media-action", "next");
+                        }
+                        "tray_lyric" => {
+                            let is_open = app_handle.get_webview_window("desktop-lyric").is_some();
+                            if let Ok(actual) = set_desktop_lyric_window_enabled(app_handle, !is_open) {
+                                let app_clone = app_handle.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let st = app_clone.state::<AppState>();
+                                    {
+                                        let mut s = st.settings.lock().await;
+                                        s.desktop_lyric_enabled = actual;
+                                    }
+                                    let _ = st.save().await;
+                                });
+                            }
+                        }
+                        "tray_unlock_lyric" => {
+                            DESKTOP_LYRIC_LOCKED.store(false, Ordering::SeqCst);
+                            if let Some(w) = app_handle.get_webview_window("desktop-lyric") {
+                                let _ = w.set_ignore_cursor_events(false);
+                            }
+                            let _ = app_handle.emit_to("main", "aero://lyric-lock-changed", false);
+                            let _ = app_handle.emit_to("desktop-lyric", "aero://lyric-lock-changed", false);
+                        }
+                        "tray_quit" => {
+                            EXITING.store(true, Ordering::SeqCst);
+                            if let Some(lw) = app_handle.get_webview_window("desktop-lyric") {
+                                let _ = lw.close();
+                            }
+                            app_handle.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| match event {
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        }
+                        | TrayIconEvent::DoubleClick {
+                            button: MouseButton::Left,
+                            ..
+                        } => {
+                            show_main_window(tray.app_handle());
+                        }
+                        _ => {}
+                    });
+
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    tray_builder = tray_builder.icon(icon);
+                }
+                let _ = tray_builder.build(app);
+            }
+
             Ok(())
-        })
+        });
+
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(|window, event| match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if window.label() == "main" {
+                if EXITING.load(Ordering::SeqCst) {
+                    if let Some(lw) = window.app_handle().get_webview_window("desktop-lyric") {
+                        let _ = lw.close();
+                    }
+                    return;
+                }
+                let action = {
+                    let st = window.app_handle().state::<AppState>();
+                    tauri::async_runtime::block_on(async { st.settings.lock().await.close_action.clone() })
+                };
+                match action.as_str() {
+                    "tray" => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    "exit" => {
+                        EXITING.store(true, Ordering::SeqCst);
+                        if let Some(lw) = window.app_handle().get_webview_window("desktop-lyric") {
+                            let _ = lw.close();
+                        }
+                        window.app_handle().exit(0);
+                    }
+                    _ => {
+                        api.prevent_close();
+                        let _ = window.emit("aero://ask-close", ());
+                    }
+                }
+            } else if window.label() == "desktop-lyric" && !EXITING.load(Ordering::SeqCst) {
+                DESKTOP_LYRIC_LOCKED.store(false, Ordering::SeqCst);
+                let _ = window.app_handle().emit_to(
+                    "main",
+                    "aero://desktop-lyric-toggled",
+                    json!({ "enabled": false, "locked": false }),
+                );
+                let app_clone = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let st = app_clone.state::<AppState>();
+                    {
+                        let mut s = st.settings.lock().await;
+                        s.desktop_lyric_enabled = false;
+                    }
+                    let _ = st.save().await;
+                });
+            }
+        }
+        _ => {}
+    });
+
+    builder
         .invoke_handler(tauri::generate_handler![
             is_window_maximized,
+            hide_to_tray,
+            exit_app,
+            toggle_desktop_lyric,
+            set_desktop_lyric_locked,
+            get_desktop_lyric_state,
+            push_desktop_lyric,
+            desktop_lyric_action,
             get_session,
             restore_auth,
             ensure_device,
@@ -719,6 +1402,26 @@ pub fn run() {
             delete_playlist,
             add_tracks_to_playlist,
             remove_tracks_from_playlist,
+            playlist_update,
+            playlist_tracks_sort,
+            import_playlist_url,
+            import_playlist_status,
+            playlist_tags,
+            playlist_similar,
+            search_artists,
+            artist_detail,
+            artist_audios,
+            artist_albums,
+            artist_set_follow,
+            user_followed_artists,
+            artist_follow_newsongs,
+            song_comments_page,
+            comment_floor,
+            send_song_comment,
+            reply_song_comment,
+            delete_song_comment,
+            song_barrage,
+            send_song_barrage,
             save_preferences,
         ])
         .run(tauri::generate_context!())

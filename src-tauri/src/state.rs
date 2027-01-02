@@ -7,6 +7,10 @@ fn default_max_cache_mb() -> u32 {
     100
 }
 
+fn default_close_action() -> String {
+    "ask".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedState {
     pub device: DeviceIdentity,
@@ -16,6 +20,12 @@ pub struct PersistedState {
     pub theme: String,
     #[serde(default = "default_max_cache_mb")]
     pub max_cache_mb: u32,
+    /// Windows 关闭按钮行为："ask" | "tray" | "exit"
+    #[serde(default = "default_close_action")]
+    pub close_action: String,
+    /// 是否默认开启桌面歌词
+    #[serde(default)]
+    pub desktop_lyric_enabled: bool,
 }
 
 impl Default for PersistedState {
@@ -27,6 +37,8 @@ impl Default for PersistedState {
             auto_claim_vip: true,
             theme: "light".to_string(),
             max_cache_mb: default_max_cache_mb(),
+            close_action: default_close_action(),
+            desktop_lyric_enabled: false,
         }
     }
 }

@@ -76,6 +76,8 @@ pub struct SongItem {
     pub hash: String,
     pub name: String,
     pub singer: String,
+    #[serde(default)]
+    pub singer_id: u64,
     pub album_name: String,
     pub album_id: u64,
     pub album_audio_id: u64,
@@ -135,6 +137,53 @@ pub struct PlaylistSummary {
     pub is_mine: bool,
     #[serde(default)]
     pub intro: String,
+    #[serde(default)]
+    pub tags: String,
+    #[serde(default)]
+    pub total_ver: u64,
+    #[serde(default)]
+    pub list_ver: u64,
+    #[serde(default)]
+    pub sort: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaylistTag {
+    pub tag_id: u64,
+    pub tag_name: String,
+    #[serde(default)]
+    pub parent_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtistSummary {
+    pub author_id: u64,
+    pub author_name: String,
+    pub avatar: String,
+    #[serde(default)]
+    pub song_count: u64,
+    #[serde(default)]
+    pub album_count: u64,
+    #[serde(default)]
+    pub fans_count: u64,
+    #[serde(default)]
+    pub intro: String,
+    #[serde(default)]
+    pub is_followed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlbumSummary {
+    pub album_id: u64,
+    pub album_name: String,
+    pub singer: String,
+    pub cover: String,
+    #[serde(default)]
+    pub publish_date: String,
+    #[serde(default)]
+    pub song_count: u64,
+    #[serde(default)]
+    pub intro: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,11 +203,48 @@ pub struct HotSearchItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommentItem {
     pub id: String,
+    #[serde(default)]
+    pub user_id: u64,
     pub user_name: String,
     pub user_pic: String,
     pub content: String,
     pub addtime: String,
     pub like_count: u64,
+    #[serde(default)]
+    pub reply_num: u64,
+    #[serde(default)]
+    pub special_id: String,
+    #[serde(default)]
+    pub puser: String,
+    #[serde(default)]
+    pub pcontent: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommentPage {
+    pub special_id: String,
+    pub song_name: String,
+    pub total: u64,
+    pub items: Vec<CommentItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BarrageItem {
+    pub id: String,
+    #[serde(default)]
+    pub user_id: u64,
+    pub user_name: String,
+    pub user_pic: String,
+    pub content: String,
+    pub addtime: String,
+    pub like_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BarragePage {
+    pub special_id: String,
+    pub song_name: String,
+    pub items: Vec<BarrageItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

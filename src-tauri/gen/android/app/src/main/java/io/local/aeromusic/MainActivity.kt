@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -25,7 +27,25 @@ class MainActivity : TauriActivity() {
     private var receiverRegistered = false
     private var lastTopInsetDp = 0
     private var lastBottomInsetDp = 0
+    private var pendingOverlayEnable = false
+    private lateinit var desktopLyricOverlay: DesktopLyricOverlay
     private val cacheExecutor = Executors.newSingleThreadExecutor()
+
+    private fun pushDesktopLyricStateToWebView(enabled: Boolean, locked: Boolean) {
+        val wv = webViewRef ?: return
+        val js = "window.__aeroDesktopLyricChanged && window.__aeroDesktopLyricChanged($enabled, $locked);"
+        runOnUiThread {
+            try { wv.evaluateJavascript(js, null) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun pushMediaActionToWebView(cmd: String, pos: Long = -1L) {
+        val wv = webViewRef ?: return
+        val js = "window.__aeroMediaAction && window.__aeroMediaAction('$cmd', $pos);"
+        runOnUiThread {
+            try { wv.evaluateJavascript(js, null) } catch (_: Throwable) {}
+        }
+    }
 
     private fun pushSystemInsetsToWebView() {
         val wv = webViewRef ?: return
@@ -151,11 +171,80 @@ class MainActivity : TauriActivity() {
                 .apply()
             cacheExecutor.execute { trimCacheToLimit() }
         }
+
+        @JavascriptInterface
+        fun hasOverlayPermission(): Boolean {
+            return ::desktopLyricOverlay.isInitialized && desktopLyricOverlay.hasPermission()
+        }
+
+        @JavascriptInterface
+        fun requestOverlayPermission() {
+            pendingOverlayEnable = true
+            runOnUiThread {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (_: Throwable) {
+                    pendingOverlayEnable = false
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun setDesktopLyricEnabled(enabled: Boolean): String {
+            if (!::desktopLyricOverlay.isInitialized) return "off"
+            if (!enabled) {
+                pendingOverlayEnable = false
+                desktopLyricOverlay.hide()
+                return "off"
+            }
+            if (!desktopLyricOverlay.hasPermission()) {
+                pendingOverlayEnable = true
+                return "need_permission"
+            }
+            val ok = desktopLyricOverlay.show()
+            return if (ok) "ok" else "off"
+        }
+
+        @JavascriptInterface
+        fun setDesktopLyricLocked(locked: Boolean) {
+            if (::desktopLyricOverlay.isInitialized) {
+                desktopLyricOverlay.setLocked(locked)
+            }
+        }
+
+        @JavascriptInterface
+        fun isDesktopLyricEnabled(): Boolean {
+            return ::desktopLyricOverlay.isInitialized && desktopLyricOverlay.isShown
+        }
+
+        @JavascriptInterface
+        fun isDesktopLyricLocked(): Boolean {
+            return ::desktopLyricOverlay.isInitialized && desktopLyricOverlay.isLocked
+        }
+
+        @JavascriptInterface
+        fun updateDesktopLyric(line: String, nextLine: String, sungChars: Int, isPlaying: Boolean) {
+            if (::desktopLyricOverlay.isInitialized && desktopLyricOverlay.isShown) {
+                desktopLyricOverlay.updateLyric(line, nextLine, sungChars, isPlaying)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        desktopLyricOverlay = DesktopLyricOverlay(
+            context = this,
+            onStateChanged = { enabled, locked -> pushDesktopLyricStateToWebView(enabled, locked) },
+            onMediaAction = { cmd -> pushMediaActionToWebView(cmd, -1L) }
+        )
 
         // Android 13+ 动态申请通知权限，确保下滑通知栏可见播放控制卡片
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -211,7 +300,18 @@ class MainActivity : TauriActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (pendingOverlayEnable && ::desktopLyricOverlay.isInitialized && desktopLyricOverlay.hasPermission()) {
+            pendingOverlayEnable = false
+            desktopLyricOverlay.show()
+        }
+    }
+
     override fun onDestroy() {
+        if (::desktopLyricOverlay.isInitialized) {
+            desktopLyricOverlay.destroy()
+        }
         if (receiverRegistered) {
             try { unregisterReceiver(mediaCmdReceiver) } catch (_: Throwable) {}
             receiverRegistered = false

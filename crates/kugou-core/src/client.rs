@@ -11,8 +11,11 @@ use uuid::Uuid;
 use crate::config::{
     DEFAULT_UA, GATEWAY_BASE, LITE_APPID, LITE_CLIENTVER, LOGIN_EXPIRED_CODES, RISK_CAPTCHA_CODES,
 };
-use crate::crypto::{calculate_mid, md5_hex, random_string};
-use crate::sign::{sign_play_key, signature_android, signature_web};
+use crate::crypto::{
+    aes128_cbc_decrypt_bytes, aes128_cbc_encrypt_bytes, calculate_mid, md5_hex, random_string,
+    rsa_encrypt_pkcs1_hex,
+};
+use crate::sign::{sign_params_key, sign_play_key, signature_android, signature_web};
 use crate::types::{AuthSession, DeviceIdentity};
 
 #[derive(Debug, Error)]
@@ -381,6 +384,75 @@ impl KugouClient {
             .send()
             .await?;
         Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// 云歌单加密协议请求（严格对齐 KuGouMusicApi createCloudRequest）
+    /// 用于 /v1/modify_list、/v1/modify_song_sort 等 cloudlist.service.kugou.com 加密写接口
+    pub async fn send_cloud_json(&self, path: &str, data: Value) -> Result<Value, KugouError> {
+        let now_sec = Self::unix_secs();
+        let dfid = if self.device.dfid.is_empty() {
+            "-"
+        } else {
+            &self.device.dfid
+        };
+        let plain = serde_json::to_string(&data)?;
+        let (aes_seed, cipher_bytes) = aes128_cbc_encrypt_bytes(&plain)?;
+        let portrait = rsa_encrypt_pkcs1_hex(&serde_json::to_string(&serde_json::json!({
+            "aes": aes_seed,
+            "uid": self.auth.userid,
+            "token": self.auth.token,
+        }))?)?
+        .to_uppercase();
+        let key = sign_params_key(&now_sec.to_string());
+
+        let query = vec![
+            ("appid", LITE_APPID.to_string()),
+            ("clientver", LITE_CLIENTVER.to_string()),
+            ("mid", self.device.mid.clone()),
+            ("clienttime", now_sec.to_string()),
+            ("key", key),
+            ("dfid", dfid.to_string()),
+            ("p", portrait),
+        ];
+
+        let full_url = format!("{GATEWAY_BASE}{path}");
+        let resp = self
+            .http
+            .post(full_url)
+            .header(USER_AGENT, DEFAULT_UA)
+            .header(CONTENT_TYPE, "application/json;charset=utf-8")
+            .header("x-router", "cloudlist.service.kugou.com")
+            .header("dfid", dfid)
+            .header("clienttime", now_sec.to_string())
+            .header("mid", &self.device.mid)
+            .header("kg-rc", "1")
+            .header("kg-thash", "5d816a0")
+            .header("kg-rec", "1")
+            .header("kg-rf", "B9EDA08A64250DEFFBCADDEE00F8F25F")
+            .query(&query)
+            .body(cipher_bytes)
+            .send()
+            .await?;
+
+        let raw = resp.bytes().await?;
+        let text = match aes128_cbc_decrypt_bytes(&raw, &aes_seed) {
+            Ok(dec) if !dec.is_empty() => dec,
+            _ => String::from_utf8_lossy(&raw).into_owned(),
+        };
+        let val: Value = serde_json::from_str(&text)
+            .unwrap_or_else(|_| serde_json::json!({ "status": 0, "msg": text }));
+        if let Some(code) = extract_error_code(&val) {
+            if LOGIN_EXPIRED_CODES.contains(&code) {
+                return Err(KugouError::LoginExpired(code));
+            }
+            if RISK_CAPTCHA_CODES.contains(&code) {
+                return Err(KugouError::RiskCaptcha {
+                    code,
+                    ssa_code: String::new(),
+                });
+            }
+        }
+        Ok(val)
     }
 }
 

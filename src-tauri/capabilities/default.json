@@ -2,9 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capability for AeroMusic main window",
-  "windows": ["main"],
+  "windows": ["main", "desktop-lyric"],
   "permissions": [
     "core:default",
+    "core:event:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
